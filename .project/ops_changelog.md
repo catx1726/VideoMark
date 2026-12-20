@@ -18,3 +18,7 @@
 | 2026-12-20 | BRANCH | issue-jump-back-history | Phase 2a：跳转历史回退视频语义移植（母库 PR #90 适配） | d0ad4b8 | git checkout main |
 | 2026-12-20 | BRANCH | issue-local-backup | Phase 2b：本地备份/导入含 IDB 截图（母库 PR #88 扩展） | f8a25b4 | git checkout main |
 | 2026-12-20 | LAYER3 | backup 独立评估 | verdict=PASS confidence=HIGH 0 blocking；3 条非阻塞加固建议（isPlainObject 排除数组/zip-bomb 上限/孤儿 blob 入库）转 roadmap 待办 | - | - |
+| 2026-12-20 | MERGE | PR #5 → main (f8a25b4) | 跳转历史回退视频语义；Layer 3 PASS；评估器发现路由参数丢失已修 | f8a25b4 | git revert -m 1 f8a25b4 |
+| 2026-12-20 | MERGE | PR #6 → main (74d792b) | 本地备份/导入 zip 含 IDB 截图；Layer 3 PASS/HIGH | 74d792b | git revert -m 1 74d792b |
+| 2026-12-20 | MERGE | PR #7 → main (3967e29) | SOP 脚本 27 个 + lefthook 资产 + AGENTS.md 桥接块，冒烟全过 | 3967e29 | git revert -m 1 3967e29 |
+| 2026-12-20 | OFFLOAD | handoffs/2026-12-20-phase2-remaining | Coach Tip/Tooltip 快捷键提示移交新会话（上下文管理：本会话已超阈值） | - | - |
