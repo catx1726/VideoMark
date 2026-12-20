@@ -16,3 +16,5 @@
 | 2026-12-20 | MERGE | PR #4 → main (7cfbdb0) | Driver 授权直接合并，Issue #3 关闭，Driver 实测验收通过 | 7cfbdb0 | git revert -m 1 7cfbdb0 |
 | 2026-12-20 | UPDATE | docs/NIT_ROADMAP.md + README.md | P0 标记完成；新增「导出截图体积策略」待办（Driver 指示先记录不动）；README 补 macOS Cmd+Shift+L | - | git checkout . |
 | 2026-12-20 | BRANCH | issue-jump-back-history | Phase 2a：跳转历史回退视频语义移植（母库 PR #90 适配） | d0ad4b8 | git checkout main |
+| 2026-12-20 | BRANCH | issue-local-backup | Phase 2b：本地备份/导入含 IDB 截图（母库 PR #88 扩展） | f8a25b4 | git checkout main |
+| 2026-12-20 | LAYER3 | backup 独立评估 | verdict=PASS confidence=HIGH 0 blocking；3 条非阻塞加固建议（isPlainObject 排除数组/zip-bomb 上限/孤儿 blob 入库）转 roadmap 待办 | - | - |
