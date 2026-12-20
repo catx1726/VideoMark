@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@types/turndown": "^5.0.6",
+    "fflate": "^0.8.4",
     "turndown": "^7.2.4"
   },
   "devDependencies": {
