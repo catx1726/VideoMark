@@ -1,5 +1,5 @@
 import { StorageSerializers } from '@vueuse/core'
-import { pausableWatch, toValue, tryOnScopeDispose } from '@vueuse/shared'
+import { debounceFilter, pausableWatch, toValue, tryOnScopeDispose } from '@vueuse/shared'
 import { ref, shallowRef } from 'vue-demi'
 import { storage } from 'webextension-polyfill'
 
@@ -11,7 +11,10 @@ import type { MaybeRefOrGetter, RemovableRef } from '@vueuse/shared'
 import type { Ref } from 'vue-demi'
 import type { Storage } from 'webextension-polyfill'
 
-export type WebExtensionStorageOptions<T> = UseStorageAsyncOptions<T>
+export interface WebExtensionStorageOptions<T> extends UseStorageAsyncOptions<T> {
+  /** 跨 tick 连续写合并窗口（毫秒）。0（默认）= 立即写；仅建议用于低频编辑型大 key（如 marks） */
+  writeDebounceMs?: number
+}
 
 // https://github.com/vueuse/vueuse/blob/658444bf9f8b96118dbd06eba411bb6639e24e88/packages/core/useStorage/guess.ts
 export function guessSerializerType(rawInit: unknown) {
@@ -70,6 +73,7 @@ export function useWebExtensionStorage<T>(
     mergeDefaults = false,
     shallow,
     eventFilter,
+    writeDebounceMs = 0,
     onError = (e) => {
       console.error(e)
     },
@@ -127,13 +131,20 @@ export function useWebExtensionStorage<T>(
     }
   }
 
+  // 写合并：跨 tick 的连续变更（如逐键输入）在窗口期内只产生一次落盘。
+  // 时序契约：debounce 为 trailing 触发，MV3 context 若在窗口期内被杀死，
+  // 最后一窗变更会丢失——因此仅用于低频编辑型 key（marks），关键小状态不启用。
+  const effectiveEventFilter = writeDebounceMs > 0
+    ? debounceFilter(writeDebounceMs)
+    : eventFilter
+
   const { pause: pauseWatch, resume: resumeWatch } = pausableWatch(
     data,
     write,
     {
       flush,
       deep,
-      eventFilter,
+      eventFilter: effectiveEventFilter,
     },
   )
 

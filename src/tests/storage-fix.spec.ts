@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { storage } from 'webextension-polyfill'
 import { useWebExtensionStorage } from '../composables/useWebExtensionStorage'
@@ -66,5 +67,62 @@ describe('storage Fix Refinement', () => {
     const hangingPromise = new Promise(() => {}) // 永不 resolve
 
     await expect(ensureReady(10, hangingPromise)).rejects.toThrow('timeout')
+  })
+})
+
+describe('write coalescing (AC-3: 写合并)', () => {
+  it('should coalesce rapid writes into a single set when writeDebounceMs is set', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(storage.local.get).mockResolvedValue({})
+      const setSpy = vi.mocked(storage.local.set)
+
+      const { data, dataReady } = useWebExtensionStorage(
+        'debounce-key',
+        { count: 0 },
+        { writeDebounceMs: 300 },
+      )
+      await dataReady
+      expect(setSpy).not.toHaveBeenCalled()
+
+      // 生产场景是跨 tick 的连续编辑（如逐键输入 note）——同步合并 Vue flush 已能做到，
+      // 写合并要解决的是跨 tick 连续 set
+      data.value = { count: 1 }
+      await vi.advanceTimersByTimeAsync(10)
+      data.value = { count: 2 }
+      await vi.advanceTimersByTimeAsync(10)
+      data.value = { count: 3 }
+      await vi.advanceTimersByTimeAsync(10)
+
+      // debounce 窗口内零落盘
+      expect(setSpy).not.toHaveBeenCalled()
+
+      // debounce 到期：3 次编辑只产生 1 次写盘，且写入最终状态
+      await vi.advanceTimersByTimeAsync(300)
+      expect(setSpy).toHaveBeenCalledTimes(1)
+      const payload = setSpy.mock.calls[0][0] as Record<string, string>
+      expect(JSON.parse(payload['debounce-key'])).toEqual({ count: 3 })
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('should write immediately when writeDebounceMs is not set (default behavior)', async () => {
+    vi.mocked(storage.local.get).mockResolvedValue({})
+    const setSpy = vi.mocked(storage.local.set)
+
+    const { data, dataReady } = useWebExtensionStorage('immediate-key', { a: 0 })
+    await dataReady
+
+    data.value = { a: 1 }
+    await nextTick()
+    // 只统计本 key 的写入（隔离其他用例假定时器残留的可能污染）
+    const keyCalls = () => setSpy.mock.calls.filter(call => Object.keys(call[0] as object).includes('immediate-key'))
+    await vi.waitFor(() => {
+      expect(keyCalls()).toHaveLength(1)
+    })
+    const payload = keyCalls()[0][0] as Record<string, string>
+    expect(JSON.parse(payload['immediate-key'])).toEqual({ a: 1 })
   })
 })
