@@ -22,3 +22,4 @@
 | 2026-12-20 | MERGE | PR #6 → main (74d792b) | 本地备份/导入 zip 含 IDB 截图；Layer 3 PASS/HIGH | 74d792b | git revert -m 1 74d792b |
 | 2026-12-20 | MERGE | PR #7 → main (3967e29) | SOP 脚本 27 个 + lefthook 资产 + AGENTS.md 桥接块，冒烟全过 | 3967e29 | git revert -m 1 3967e29 |
 | 2026-12-20 | OFFLOAD | handoffs/2026-12-20-phase2-remaining | Coach Tip/Tooltip 快捷键提示移交新会话（上下文管理：本会话已超阈值） | - | - |
+| 2026-12-20 | BRANCH | feat/shortcut-hint | Tooltip 提示移植（适配为视频标记弹窗一次性快捷键提示） | 550c9f4 | git checkout main |

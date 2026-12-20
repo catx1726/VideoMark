@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import browser from 'webextension-polyfill'
+import { settings } from '~/logic/settings'
 
 const emit = defineEmits<{
   (e: 'save', note: string): void
@@ -7,6 +9,10 @@ const emit = defineEmits<{
 }>()
 
 const visible = ref(false)
+// 快捷键一次性提示：显示即置位（先置位后渲染，严格一次；同母库 Coach Tip 哲学）
+const shortcutHintVisible = ref(false)
+const markShortcut = ref('')
+const quickShortcut = ref('')
 const position = ref({ x: 0, y: 0 })
 const noteValue = ref('')
 const timestamp = ref('')
@@ -31,6 +37,25 @@ function show(initialTimestamp = '') {
   noteValue.value = ''
   const defaultPos = calculateDefaultPosition()
   position.value = defaultPos
+
+  // 一次性提示：首次打开时展示真实键位（browser.commands 跟随用户自定义/macOS 自动映射）
+  shortcutHintVisible.value = !settings.value.videoShortcutHintDone
+  settings.value.videoShortcutHintDone = true
+  if (shortcutHintVisible.value) {
+    browser.commands?.getAll?.()
+      .then((commands) => {
+        if (!shortcutHintVisible.value)
+          return
+        markShortcut.value = commands.find(c => c.name === 'mark-video-timestamp')?.shortcut ?? ''
+        quickShortcut.value = commands.find(c => c.name === 'quick-video-mark')?.shortcut ?? ''
+        if (!markShortcut.value && !quickShortcut.value)
+          shortcutHintVisible.value = false
+      })
+      .catch(() => {
+        shortcutHintVisible.value = false
+      })
+  }
+
   visible.value = true
   nextTick(() => {
     textareaRef.value?.focus()
@@ -165,6 +190,15 @@ defineExpose({ show, hide })
         @keydown.esc="onCancel"
         @keydown.enter="onSave"
       />
+
+      <!-- 快捷键一次性提示（首次打开时显示，键位动态读 browser.commands 真实值） -->
+      <div v-if="shortcutHintVisible" class="shortcut-hint mt-3 flex items-center gap-[6px] text-[11px] text-neutral-400 dark:text-neutral-500">
+        <kbd v-if="markShortcut" class="rounded-[4px] border border-neutral-300 bg-neutral-200 px-[6px] py-[1px] font-mono text-[11px] dark:border-neutral-500 dark:bg-neutral-600">{{ markShortcut }}</kbd>
+        <span>标记</span>
+        <span>·</span>
+        <kbd v-if="quickShortcut" class="rounded-[4px] border border-neutral-300 bg-neutral-200 px-[6px] py-[1px] font-mono text-[11px] dark:border-neutral-500 dark:bg-neutral-600">{{ quickShortcut }}</kbd>
+        <span>静默标记（跳过弹窗）</span>
+      </div>
 
       <!-- 按钮区域 -->
       <div class="flex justify-end gap-2 mt-3">
