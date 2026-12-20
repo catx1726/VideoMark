@@ -27,7 +27,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`structuredMarks` 改用 `shallowRef`** | 母库 CR #47 | 低 | 中 | ⭐⭐⭐⭐ | `useSidepanelData.ts:10` 的 `structuredMarks` 是大型嵌套 TagTree，当前用 `ref` 产生深度响应式追踪开销；`buildTagTree` 整体替换语义与 `shallowRef` 天然匹配。注意 `:55` 的 `watch(..., { deep: true })` 监听的是 `marksByUrl`，不受影响。 |
 | **时间轴视图状态持久化** | 盘点 | 低 | 中 | ⭐⭐⭐ | `useUIState.ts:13` 的 `timelineViewUrls` 是内存 `Set`，侧边栏重开后视图偏好丢失。可镜像到 `storage.local`（本地偏好，不同步）。 |
-| **截图存储与配额压力（已实测复现卡死）** | 盘点 + Driver 实测（2026-09-22） | 中 | 高 | ⭐⭐⭐⭐⭐ | **实测现象**：截图默认开启 + 高画质时，`storage.local` 超 10MB（Chrome 配额上限）后功能卡死，甚至浏览器整体卡死。**根因**：①`Mark.screenshot` base64 内嵌 `marks-by-url-storage` 单一 key，约 150~300 张高画质截图即触顶；②`useWebExtensionStorage` deep watch 导致任意标记变更都全量 `JSON.stringify` + `set` 整个 10MB 字符串；③`storage.onChanged` 把完整 newValue 广播到每个上下文，所有页面/sidepanel 同步反序列化 10MB；④超配额后 `set` 抛错但 `onError` 仅 `console.error`，写入方无反馈静默挂起。**修复方向**：截图剥离为 Blob 存 IndexedDB（marks 仅存 ID，同步时剥离）；保底方案为写入前配额检查 + 降级丢弃截图 + 手动触发写入替代 deep watch。 |
+| **截图存储与配额压力（已实测复现卡死）** | 盘点 + Driver 实测（2026-09-22） | 中 | 高 | [已完成] | **实测现象**：截图默认开启 + 高画质时，`storage.local` 超 10MB（Chrome 配额上限）后功能卡死，甚至浏览器整体卡死。**根因**：①`Mark.screenshot` base64 内嵌 `marks-by-url-storage` 单一 key，约 150~300 张高画质截图即触顶；②`useWebExtensionStorage` deep watch 导致任意标记变更都全量 `JSON.stringify` + `set` 整个 10MB 字符串；③`storage.onChanged` 把完整 newValue 广播到每个上下文，所有页面/sidepanel 同步反序列化 10MB；④超配额后 `set` 抛错但 `onError` 仅 `console.error`，写入方无反馈静默挂起。**修复方向**：截图剥离为 Blob 存 IndexedDB（marks 仅存 ID，同步时剥离）；保底方案为写入前配额检查 + 降级丢弃截图 + 手动触发写入替代 deep watch。 **✅ 已完成**（2026-12-20，Issue #3，PR #4）：IDB Blob 剥离 + 自动静默迁移 + 8MB quota guard 警告条 + marks 300ms 写合并 + 渲染层懒加载。已知遗留：导出截图体积策略见 §3 新条目。 |
 
 ## 2. 可观测性与监控类
 
@@ -48,6 +48,7 @@
 | **直播标记体验强化** | 盘点 | 低 | 中 | ⭐⭐⭐ | 直播标记禁止跳转（`useMarkActions.ts:58` 仅 alert 提示）。建议：侧边栏直播标记加 🔴 徽标与"直播"筛选；TimelineView 对 `isLive` 标记跳过进度条定位（直播无固定时长，`trackDuration` 兜底逻辑 `timestamp*1.1` 对直播无意义）。 |
 | **时间轴视图增强** | 盘点 | 中 | 中 | ⭐⭐⭐ | 当前 `TimelineView.vue` 仅过滤 `type==='video'` 且按 timestamp 排序。可增强：①进度条点击空白处直接跳转视频到该时间（当前只在 5% 容差内跳最近标记）②悬停 tooltip 显示截图缩略图 ③与列表视图共享搜索过滤（当前时间轴无视 `searchQuery`）。 |
 | **导出格式扩展（Obsidian/Notion/HTML）** | 母库分析 | 中 | 高 | ⭐⭐⭐⭐ | 当前仅纯 Markdown 导出（Turndown）。视频标记可导出为带 `mm:ss` 时间戳链接的 Obsidian callout 或 YouTube 章节格式（`00:00 标题` 清单），直接可用作视频章节。 |
+| **导出截图体积策略** | Driver 反馈（2026-12-20，Issue #3 验收时） | 中 | 中 | ⭐⭐⭐ | IDB 剥离后导出按需取回 dataURL **内嵌单文件**，截图多时 .md 体积膨胀（50 张 ≈ 1.5MB+）。候选方案：①Markdown + 伴随图片文件夹打 zip ②导出时选「不含截图」轻量模式 ③仅收藏标记嵌图。与上条「导出格式扩展」合并设计。 |
 | **品牌色统一** | 母库 2026-08-20 | 低 | 高 | [已完成] | 2026-09-22（Issue #1，分支 `issue-1`）：blue → amber 琥珀橙全量替换（43 处 class + 21 处硬编码 hex），主按钮 amber-500 + neutral-900 深字；同步完成 neutral 色板迁移、去阴影、z-index token 化（`layers.ts`）、主题手动切换（`theme.ts`）。 |
 | **设置即改即存** | 母库产品实测 | 低-中 | 中 | ⭐⭐⭐ | 若 Options 仍是显式保存模型，改 watch + 防抖自动保存；Gist Token 等敏感项仍需显式确认。动手前先核实当前保存交互。 |
 
@@ -90,7 +91,10 @@
 | CI 接入 | 本文档 §5 | 待办（P0） | lifecycle 闭环前置 |
 | i18n 英文 | 本文档 §3 | 待办（P1） | 移植母库 Spec |
 | typecheck 换 vue-tsc | 本文档 §4 | 待办（P1） | 一行脚本改动 + 修存量错误 |
-| 截图存储剥离（IndexedDB）| 本文档 §1，Driver 实测卡死已确认 | 待办（P0） | 需先出 Spec；保底配额保护可先行 |
+| 截图存储剥离（IndexedDB）| 本文档 §1，Driver 实测卡死已确认 | **已完成（2026-12-20，Driver 实测验收通过）** | Issue #3 / PR #4 |
+| 跳转历史回退（视频语义） | 本文档 §3/母库 PR #90 | 进行中（Phase 2a） | currentTime 栈改造 |
+| 本地备份/导入（含 IDB 截图） | 本文档 §3 | 待办（Phase 2b） | 备份必须打包 IndexedDB 截图 |
+| 导出截图体积策略 | 本文档 §3（2026-12-20 新增） | 待办（已记录，Driver 指示暂不动） | 与导出格式扩展合并设计 |
 
 ---
 

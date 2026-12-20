@@ -13,3 +13,5 @@
 | 2026-12-20 | COMMIT | c9c9449..a35ad7b (4 实现 + 2 文档) | Issue #3 实现：IDB 存储层/迁移/写合并/接线/UI 适配 | 43dd314 | git revert <range> |
 | 2026-12-20 | LAYER2 | vitest+tsc+build | 131 测试（126 过/5 失败=基线存量，worktree 对照隔离），tsc 0 错，三构建绿 | - | - |
 | 2026-12-20 | LAYER3 | evaluator-handoffs/2026-12-20-issue-3 | 独立评估器 verdict=PASS confidence=HIGH 0 blocking；勘误：layer2 exit_code 应按「新增失败为零」口径（vitest 单独 exit 1 系存量失败） | - | - |
+| 2026-12-20 | MERGE | PR #4 → main (7cfbdb0) | Driver 授权直接合并，Issue #3 关闭，Driver 实测验收通过 | 7cfbdb0 | git revert -m 1 7cfbdb0 |
+| 2026-12-20 | UPDATE | docs/NIT_ROADMAP.md + README.md | P0 标记完成；新增「导出截图体积策略」待办（Driver 指示先记录不动）；README 补 macOS Cmd+Shift+L | - | git checkout . |
