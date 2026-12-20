@@ -21,7 +21,7 @@ export function useJumpBack() {
       return
     }
     try {
-      const res = await sendMessage('get-video-jump-depth', {})
+      const res = await sendMessage('get-video-jump-depth', {}, { context: 'content-script', tabId })
       depth.value = (res as any)?.depth ?? 0
     }
     catch {
@@ -35,7 +35,7 @@ export function useJumpBack() {
     if (!tabId)
       return
     try {
-      const res = await sendMessage('video-jump-back', {})
+      const res = await sendMessage('video-jump-back', {}, { context: 'content-script', tabId })
       depth.value = (res as any)?.depth ?? 0
     }
     catch {
