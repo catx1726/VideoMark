@@ -10,3 +10,6 @@
 | 2026-12-20 | CREATE | docs/superpowers/plans/2026-12-20-screenshot-storage-performance-plan.md | Driver 授权免审批直通，Plan 留档 | - | git rm <file> |
 | 2026-12-20 | INSTALL | fake-indexeddb (devDependency) | IDB 单元测试替身 | - | npm uninstall fake-indexeddb |
 | 2026-12-20 | BRANCH | issue-screenshot-performance (created) | Issue #3 分支隔离 | e525a45+ | git checkout main |
+| 2026-12-20 | COMMIT | c9c9449..a35ad7b (4 实现 + 2 文档) | Issue #3 实现：IDB 存储层/迁移/写合并/接线/UI 适配 | 43dd314 | git revert <range> |
+| 2026-12-20 | LAYER2 | vitest+tsc+build | 131 测试（126 过/5 失败=基线存量，worktree 对照隔离），tsc 0 错，三构建绿 | - | - |
+| 2026-12-20 | LAYER3 | evaluator-handoffs/2026-12-20-issue-3 | 独立评估器 verdict=PASS confidence=HIGH 0 blocking；勘误：layer2 exit_code 应按「新增失败为零」口径（vitest 单独 exit 1 系存量失败） | - | - |
