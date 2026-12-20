@@ -44,3 +44,7 @@ export const SCREENSHOT_QUALITY = 0.5
 
 // --- Cleanup ---
 export const CLEANUP_DAYS_THRESHOLD = 30
+
+// --- Storage quota guard ---
+// storage.local 实际上限（Firefox 10MB / Chrome 默认 10MB）；8MB 软阈值预留 20% 余量提前告警
+export const STORAGE_SOFT_LIMIT_BYTES = 8 * 1024 * 1024

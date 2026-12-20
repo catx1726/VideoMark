@@ -20,6 +20,15 @@ import {
   tagsReady,
 } from '~/logic/storage'
 import { canPush, getGistById, mergeWithRemoteFile, updateGist } from '~/logic/sync'
+import {
+  blobToDataUrl,
+  collectRemovedScreenshotIds,
+  dataUrlToBlob,
+  getScreenshotBlob,
+  putScreenshot,
+  removeScreenshot,
+} from '~/logic/screenshotStore'
+import { applyScreenshotMigration } from '~/logic/screenshotMigration'
 
 interface TriggerSyncPayload {
   force?: boolean
@@ -85,6 +94,72 @@ function enqueueWrite<T>(writeFn: () => Promise<T>): Promise<T> {
   return result
 }
 
+// --- 截图 Blob 存储接线（Issue #3）---
+
+/**
+ * 截图自动迁移（幂等）：扫描 marks 中残留的 base64（旧版本数据或同步拉取的旧格式），
+ * 搬入 IndexedDB Blob 后置空 screenshot 字段。无旧格式数据时零写入。
+ */
+async function runScreenshotMigration() {
+  try {
+    const result = await applyScreenshotMigration(toRaw(marksByUrl.value), {
+      putScreenshot,
+      isMigrationDone: async () => false,
+      markMigrationDone: async () => {},
+    })
+    if (result.migratedCount > 0) {
+      await enqueueWrite(async () => {
+        marksByUrl.value = result.updated as typeof marksByUrl.value
+      })
+      // eslint-disable-next-line no-console
+      console.log(`[ScreenshotMigration] migrated=${result.migratedCount} failed=${result.failedCount}`)
+    }
+    if (result.failedCount > 0)
+      collectError(new Error(`[ScreenshotMigration] ${result.failedCount} marks failed to migrate`), 'background')
+  }
+  catch (error) {
+    console.warn('[ScreenshotMigration] skipped:', error)
+  }
+}
+
+// service worker 每次唤醒（安装/启动/消息唤起）都尝试迁移；applyScreenshotMigration 无旧格式时零写入
+dataReady.then(() => runScreenshotMigration()).catch(() => {})
+
+/** content script 传来的截图 dataURL → IndexedDB Blob；失败返回 undefined（标记照常保存，仅无截图） */
+async function storeScreenshotFromTransport(markId: string, dataUrl: unknown): Promise<string | undefined> {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:'))
+    return undefined
+  try {
+    await putScreenshot(markId, dataUrlToBlob(dataUrl))
+    return markId
+  }
+  catch (error) {
+    console.warn('[add-mark] Screenshot store failed, saving mark without screenshot:', error)
+    return undefined
+  }
+}
+
+/** 预览转发前把 screenshotId 解析回 dataURL（content script 无法直接访问扩展 IndexedDB） */
+async function resolveScreenshotForTransport(mark: any): Promise<any> {
+  if (mark?.screenshot || !mark?.screenshotId)
+    return mark
+  try {
+    const blob = await getScreenshotBlob(mark.screenshotId)
+    if (!blob)
+      return mark
+    return { ...mark, screenshot: await blobToDataUrl(blob) }
+  }
+  catch {
+    return mark
+  }
+}
+
+/** 物理删除标记前，按前后快照清理孤儿截图 Blob */
+async function purgeOrphanScreenshots(before: Record<string, Mark[]>, after: Record<string, Mark[]>) {
+  const removedIds = collectRemovedScreenshotIds(before, after)
+  await Promise.all(removedIds.map(id => removeScreenshot(id).catch(() => {})))
+}
+
 // communication example: send previous tab title from background page
 // see shim.d.ts for type declaration
 browser.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -127,11 +202,16 @@ onMessage('add-mark', async ({ data }) => {
   try {
     // eslint-disable-next-line no-console
     console.log('Adding new mark:', data)
-    const { url } = data
+    const { url, screenshotDataUrl, ...markData } = data
+
+    // 截图转存 IndexedDB Blob（content script 的 IDB 属于页面 origin，不能在此上下文直接存）
+    const screenshotId = await storeScreenshotFromTransport(markData.id, screenshotDataUrl)
+    const mark = { ...markData, url, ...(screenshotId ? { screenshotId } : {}) }
+
     await enqueueWrite(async () => {
       if (!marksByUrl.value[url])
         marksByUrl.value[url] = []
-      marksByUrl.value[url].push(data)
+      marksByUrl.value[url].push(mark)
       marksByUrl.value = { ...marksByUrl.value }
     })
     return { success: true }
@@ -274,7 +354,8 @@ onMessage<any>('show-screenshot-preview', async ({ data }) => {
       }
     })
     if (tab?.id) {
-      await sendMessage('show-screenshot-preview', { mark }, { context: 'content-script', tabId: tab.id })
+      const resolvedMark = await resolveScreenshotForTransport(mark)
+      await sendMessage('show-screenshot-preview', { mark: resolvedMark }, { context: 'content-script', tabId: tab.id })
       return { success: true }
     }
     return { success: false, message: 'Target tab not found' }
@@ -305,6 +386,7 @@ onMessage('cleanup-old-marks', async ({ data }) => {
   try {
     const { days } = data
     const threshold = Date.now() - days * 24 * 60 * 60 * 1000
+    const before = toRaw(marksByUrl.value)
     await enqueueWrite(async () => {
       const allMarks = marksByUrl.value
       const keptMarks = Object.values(allMarks)
@@ -318,6 +400,7 @@ onMessage('cleanup-old-marks', async ({ data }) => {
         return acc
       }, {} as Record<string, Mark[]>)
     })
+    await purgeOrphanScreenshots(before, toRaw(marksByUrl.value))
     return { success: true }
   }
   catch (error) {
@@ -329,6 +412,7 @@ onMessage('cleanup-old-marks', async ({ data }) => {
 onMessage('cleanup-useless-marks', async () => {
   await ensureReady()
   try {
+    const before = toRaw(marksByUrl.value)
     await enqueueWrite(async () => {
       const allMarks = marksByUrl.value
       const keptMarks = Object.values(allMarks)
@@ -342,6 +426,7 @@ onMessage('cleanup-useless-marks', async () => {
         return acc
       }, {} as Record<string, Mark[]>)
     })
+    await purgeOrphanScreenshots(before, toRaw(marksByUrl.value))
     return { success: true }
   }
   catch (error) {
@@ -569,6 +654,7 @@ async function enqueueSync(task: () => Promise<void>) {
  * 为了确保多端同步可靠，Tombstone 会保留一段时间（如 7 天）
  */
 async function purgeTombstones() {
+  const before = toRaw(marksByUrl.value)
   const updatedMarksByUrl = { ...marksByUrl.value }
   let hasCleanup = false
   const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
@@ -597,6 +683,8 @@ async function purgeTombstones() {
     }
   }
   if (hasCleanup) {
+    // 物理删除的标记同步清理其截图 Blob，防止孤儿
+    await purgeOrphanScreenshots(before, updatedMarksByUrl)
     marksByUrl.value = updatedMarksByUrl
     // eslint-disable-next-line no-console
     console.log('[Sync] Tombstones purged successfully')
@@ -727,7 +815,7 @@ async function performPullInternal(retries = 3, { force = false, token = '', gis
 
       // eslint-disable-next-line no-console
       console.log('[Sync] Initial pull and merge successful')
-      return await enqueueWrite(async () => {
+      const pullSuccess = await enqueueWrite(async () => {
         const result = mergeWithRemoteFile(toRaw(marksByUrl.value), toRaw(tagsMetadata.value), file.content)
 
         // eslint-disable-next-line no-console
@@ -748,6 +836,9 @@ async function performPullInternal(retries = 3, { force = false, token = '', gis
         browser.runtime.sendMessage({ type: 'refresh-sidepanel-data' }).catch(() => {})
         return true
       })
+      // 远端可能仍携带旧版 base64 截图，拉取后补一次迁移（无旧格式时零写入）
+      runScreenshotMigration().catch(() => {})
+      return pullSuccess
     }
     catch (error: any) {
       if (error.message.includes('身份验证失败')) {

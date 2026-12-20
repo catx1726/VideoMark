@@ -3,6 +3,7 @@ import { useWebExtensionStorage } from '~/composables/useWebExtensionStorage'
 export const { data: marksByUrl, dataReady } = useWebExtensionStorage<Record<string, Mark[]>>(
   'marks-by-url-storage',
   {},
+  { writeDebounceMs: 300 },
 )
 
 export interface Tag {
@@ -78,7 +79,13 @@ export interface Mark {
   isLive?: boolean // 是否直播
   platform?: string // 平台标识（youtube, bilibili, twitch, generic...）
   videoSrc?: string // 视频源地址
-  screenshot?: string // base64 缩略图（JPEG data URL）
+
+  /** @deprecated base64 截图已迁移至 IndexedDB Blob（Issue #3）。仅兼容读取旧数据/消息传输，禁止新写入 */
+  screenshot?: string
+  /** 截图在 IndexedDB（videomark-screenshots/screenshots）中的 Blob key，值即 mark.id */
+  screenshotId?: string
+  // @internal 仅存在于 content script → background 的 add-mark 消息中，禁止持久化
+  screenshotDataUrl?: string
 }
 
 export interface RemoveMarkPayload {
