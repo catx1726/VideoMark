@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { Z_LAYERS } from '~/logic/layers'
 import type { Mark } from '~/logic/storage'
 
@@ -18,15 +19,18 @@ const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'remove', mark: Mark): void
   (e: 'copy', mark: Mark): void
-  (e: 'toggle-expand', markId: string): void
-  (e: 'toggle-note-expand', markId: string): void
-  (e: 'toggle-menu', markId: string): void
-  (e: 'open-tag-picker', mark: Mark): void
+  (e: 'toggleExpand', markId: string): void
+  (e: 'toggleNoteExpand', markId: string): void
+  (e: 'toggleMenu', markId: string): void
+  (e: 'openTagPicker', mark: Mark): void
 }>()
 
 const editingNote = ref(props.mark.note)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const previewImage = ref<string | null>(null)
+
+// 截图展示统一走 Blob/IDB 适配层：进入视口才拉取
+const { url: screenshotUrl, el: screenshotEl } = useScreenshotUrl(props.mark)
 
 watch(() => props.isEditing, async (newVal) => {
   if (newVal) {
@@ -53,7 +57,7 @@ function formatDuration(seconds: number): string {
 }
 
 const hasScreenshot = computed(() => {
-  return props.mark.screenshot && typeof props.mark.screenshot === 'string' && props.mark.screenshot.startsWith('data:')
+  return Boolean(props.mark.screenshot || props.mark.screenshotId)
 })
 </script>
 
@@ -100,7 +104,7 @@ const hasScreenshot = computed(() => {
         <div class="relative flex-shrink-0">
           <button
             class="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-            @click.stop="emit('toggle-menu', mark.id)"
+            @click.stop="emit('toggleMenu', mark.id)"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
@@ -116,7 +120,7 @@ const hasScreenshot = computed(() => {
               <div class="py-1">
                 <button
                   class="text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
-                  @click="emit('open-tag-picker', mark)"
+                  @click="emit('openTagPicker', mark)"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                     <path fill-rule="evenodd" d="M17.707 9.293a1 1 0 010 1.414l-7 7a1 1 0 01-1.414 0l-7-7A.997.997 0 012 10V5a3 3 0 013-3h5c.266 0 .52.105.707.293l7 7zM5 6a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
@@ -146,15 +150,17 @@ const hasScreenshot = computed(() => {
         </div>
       </div>
 
-      <!-- 截图 -->
-      <div v-if="hasScreenshot" class="overflow-hidden rounded-md">
+      <!-- 截图（容器进入视口才从 IDB 拉取 Blob） -->
+      <div v-if="hasScreenshot" ref="screenshotEl" class="overflow-hidden rounded-md">
         <img
-          :src="mark.screenshot"
+          v-if="screenshotUrl"
+          :src="screenshotUrl"
           class="h-auto max-w-full object-contain cursor-zoom-in rounded-md"
           alt="视频截图"
           loading="lazy"
-          @click.stop="previewImage = mark.screenshot!"
+          @click.stop="previewImage = screenshotUrl!"
         >
+        <div v-else class="h-32 w-full rounded-md bg-neutral-200 dark:bg-neutral-700 animate-pulse" />
       </div>
 
       <!-- 备注 -->

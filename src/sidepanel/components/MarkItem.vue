@@ -3,6 +3,7 @@ import { nextTick, ref, toRaw, watch } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
 import browser from 'webextension-polyfill'
 import { MENU_HEIGHTS, shouldMenuOpenUp } from '../composables/menuPosition'
+import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { Z_LAYERS } from '~/logic/layers'
 import type { Mark } from '~/logic/storage'
 
@@ -21,15 +22,18 @@ const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'remove', mark: Mark): void
   (e: 'copy', mark: Mark): void
-  (e: 'toggle-expand', markId: string): void
-  (e: 'toggle-note-expand', markId: string): void
-  (e: 'toggle-menu', markId: string): void
-  (e: 'open-tag-picker', mark: Mark): void
+  (e: 'toggleExpand', markId: string): void
+  (e: 'toggleNoteExpand', markId: string): void
+  (e: 'toggleMenu', markId: string): void
+  (e: 'openTagPicker', mark: Mark): void
 }>()
 
 const editingNote = ref(props.mark.note)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const previewImage = ref<string | null>(null)
+
+// 截图展示统一走 Blob/IDB 适配层：进入视口才拉取，避免大列表一次性解析
+const { url: screenshotUrl, el: screenshotEl } = useScreenshotUrl(props.mark)
 
 watch(() => props.isEditing, async (newVal) => {
   if (newVal) {
@@ -48,7 +52,7 @@ const menuOpensUp = ref(false)
 
 function onMenuClick(e: MouseEvent) {
   menuOpensUp.value = shouldMenuOpenUp(e, MENU_HEIGHTS.mark)
-  emit('toggle-menu', props.mark.id)
+  emit('toggleMenu', props.mark.id)
 }
 
 function formatDuration(seconds: number): string {
@@ -83,11 +87,11 @@ async function handleScreenshotClick() {
       await sendMessage('show-screenshot-preview', { mark: toRaw(props.mark) }, { context: 'content-script', tabId: tab.id })
     }
     else {
-      previewImage.value = props.mark.screenshot
+      previewImage.value = screenshotUrl.value ?? null
     }
   }
   catch {
-    previewImage.value = props.mark.screenshot
+    previewImage.value = screenshotUrl.value ?? null
   }
 }
 </script>
@@ -151,18 +155,21 @@ async function handleScreenshotClick() {
           :class="isExpanded ? 'max-h-96' : 'max-h-5'"
           v-html="mark.html || mark.text"
         />
-        <!-- 视频标记：缩略图 或 时间文本 -->
+        <!-- 视频标记：缩略图 或 时间文本（容器进入视口才从 IDB 拉取 Blob） -->
         <div
-          v-else-if="mark.screenshot"
+          v-else-if="mark.screenshot || mark.screenshotId"
+          ref="screenshotEl"
           class="mt-1 overflow-hidden rounded"
         >
           <img
-            :src="mark.screenshot"
+            v-if="screenshotUrl"
+            :src="screenshotUrl"
             class="h-auto max-h-24 max-w-full object-contain cursor-zoom-in"
             alt="视频截图"
             loading="lazy"
             @click.stop="handleScreenshotClick"
           >
+          <div v-else class="h-[90px] w-full rounded bg-neutral-200 dark:bg-neutral-700 animate-pulse" />
         </div>
         <div
           v-else
@@ -246,21 +253,21 @@ async function handleScreenshotClick() {
           <div class="py-1">
             <button
               class="text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 flex w-full items-center gap-2 px-4 py-2 text-left text-sm"
-              @click="emit('toggle-expand', mark.id)"
+              @click="emit('toggleExpand', mark.id)"
             >
               <span>{{ isExpanded ? '收起标记' : '展开标记' }}</span>
             </button>
             <button
               v-if="mark.note"
               class="text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 flex w-full items-center gap-2 px-4 py-2 text-left text-sm"
-              @click="emit('toggle-note-expand', mark.id)"
+              @click="emit('toggleNoteExpand', mark.id)"
             >
               <span>{{ isNoteExpanded ? '收起备注' : '展开备注' }}</span>
             </button>
             <div class="border-neutral-100 dark:border-neutral-600 my-1 border-t" />
             <button
               class="text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 w-full px-4 py-2 text-left text-sm"
-              @click="emit('open-tag-picker', mark)"
+              @click="emit('openTagPicker', mark)"
             >
               管理标签
             </button>
