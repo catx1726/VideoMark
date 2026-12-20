@@ -27,3 +27,5 @@
 | 2026-12-20 | MERGE | PR #8 → main (21a8be1) | 标记弹窗一次性快捷键提示（键位动态读 commands） | 21a8be1 | git revert -m 1 21a8be1 |
 | 2026-12-20 | PROCESS | 分支拓扑勘误 | coach-tip 提交曾误落本地 main，已重整为 feat/coach-tip → PR #9 流程（Layer 3 评估器发现） | 0364f5c | - |
 | 2026-12-20 | MERGE | PR #9 → main (0364f5c) | Coach Tip 首次引导；Layer 3 PASS/High（父提交基线对照实测） | 0364f5c | git revert -m 1 0364f5c |
+| 2026-12-20 | MERGE | PR #10 → main (b875adb) | 备份三项加固（评估器建议全落实，TDD 3 测） | b875adb | git revert -m 1 b875adb |
+| 2026-12-20 | OFFLOAD | handoffs/2026-12-20-phase3-analysis-mode-handoff | Phase 3 完整交接（设计决策/三决策点/代码地图/TDD 切入点），会话 Reset 前的 Offloading | - | - |
