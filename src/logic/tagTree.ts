@@ -24,8 +24,7 @@ export interface TagTree {
 export function buildTagTree(
   marksByUrl: Record<string, Mark[]>,
   tagsMetadata: Record<string, Tag>,
-): TagTree {
-  const tree: TagTree = {
+): TagTree {  const tree: TagTree = {
     inbox: { tagName: '收集箱 (Inbox)', totalMarks: 0, pages: {} },
   }
 
@@ -96,4 +95,51 @@ export function buildTagTree(
   })
 
   return tree
+}
+
+export interface TagHierarchyNode {
+  tag: Tag
+  children: TagHierarchyNode[]
+}
+
+/**
+ * 层级标签树（拆解模板：域 → 类别 → 细目；Analysis Mode 侧边栏/选择器渲染用）
+ * - 无 parentId 的 tag 为根节点（含存量普通标签），按 createdAt 排序
+ * - parentId 指向缺失 tag 的孤儿提升为根（防御）
+ * - 循环引用不会悬挂（已入树节点不再重复展开）
+ */
+export function buildTagHierarchy(tagsMetadata: Record<string, Tag>): TagHierarchyNode[] {
+  const nodes = new Map<string, TagHierarchyNode>()
+  for (const tag of Object.values(tagsMetadata))
+    nodes.set(tag.id, { tag, children: [] })
+
+  const roots: TagHierarchyNode[] = []
+  const resolved = new Set<string>()
+
+  function attach(id: string, ancestors: Set<string>): TagHierarchyNode {
+    const node = nodes.get(id)!
+    if (resolved.has(id))
+      return node
+    resolved.add(id)
+
+    const parentId = node.tag.parentId
+    if (parentId && nodes.has(parentId) && !ancestors.has(parentId)) {
+      ancestors.add(id)
+      attach(parentId, ancestors).children.push(node)
+      ancestors.delete(id)
+    }
+    else {
+      roots.push(node)
+    }
+
+    return node
+  }
+
+  // 排序后挂链，保证 roots 与 children 的 createdAt 序
+  const sorted = [...Object.values(tagsMetadata)].sort((a, b) => a.createdAt - b.createdAt)
+  for (const tag of sorted)
+    attach(tag.id, new Set())
+
+  roots.sort((a, b) => a.tag.createdAt - b.tag.createdAt)
+  return roots
 }
