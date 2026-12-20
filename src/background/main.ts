@@ -953,7 +953,7 @@ onMessage<{ tagId: string }>('delete-tag', async ({ data }) => {
 
 // --- 全局快捷键命令监听 ---
 browser.commands?.onCommand?.addListener(async (command) => {
-  if (command === 'mark-video-timestamp' || command === 'quick-video-mark') {
+  if (command === 'mark-video-timestamp' || command === 'quick-video-mark' || command === 'analysis-mode') {
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
       if (tab?.id) {

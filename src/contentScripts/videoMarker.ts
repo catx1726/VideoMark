@@ -4,6 +4,7 @@ import { videoJumpHistory } from './videoJumpHistory'
 import { shouldShowCoachTip } from '~/logic/coachTip'
 import { settings } from '~/logic/settings'
 import { querySelectorAllDeep } from '~/logic/dom'
+import { ANALYSIS_GROUP_TITLE } from '~/logic/shotCard'
 import type { Mark } from '~/logic/storage'
 
 // 调试日志统一出口：仅 douyin 调试域输出（单点 eslint-disable，符合日志标准的集中式副作用管理）
@@ -403,10 +404,11 @@ export function getVideoInfo(video: HTMLVideoElement): VideoInfo {
  * 由 background 转存 IndexedDB Blob 后回填 screenshotId——
  * content script 严禁直接写扩展 IndexedDB（其 IDB 属于页面 origin）。
  */
-export async function createVideoMark(video: HTMLVideoElement): Promise<Mark> {
+export async function createVideoMark(video: HTMLVideoElement, options?: { tags?: string[] }): Promise<Mark> {
   const info = getVideoInfo(video)
   const platform = detectPlatform()
   const isLive = info.isLive
+  const isAnalysisMark = !!options?.tags?.length
 
   // 决定是否需要截图
   const shouldScreenshot = isLive
@@ -430,12 +432,12 @@ export async function createVideoMark(video: HTMLVideoElement): Promise<Mark> {
     createdAt: Date.now(),
     title: document.title,
     domIndex: Math.round(info.currentTime * 1000), // 用于按时间排序
-    tags: ['inbox'],
-    contextTitle: '🎬 视频标记',
+    tags: options?.tags?.length ? options.tags : ['inbox'],
+    contextTitle: isAnalysisMark ? ANALYSIS_GROUP_TITLE : '🎬 视频标记',
     contextLevel: 7,
     contextSelector: 'body',
     contextOrder: -1,
-    surroundingSnippet: `视频标记 @ ${formattedTime}`,
+    surroundingSnippet: isAnalysisMark ? `镜头拆解 @ ${formattedTime}` : `视频标记 @ ${formattedTime}`,
 
     type: 'video',
     timestamp: info.currentTime,
@@ -638,9 +640,49 @@ export function jumpVideoBack(): { success: boolean, depth: number, message?: st
 }
 
 /**
- * 页面内短暂显示反馈提示
+ * Analysis Mode 静默打标：tags 挂细目 id，强制跳过备注弹窗与引导浮层
+ * 供维度选择器（AnalysisSelector）连续打标调用
  */
-function showFeedbackToast(message: string) {
+export async function saveAnalysisMark(itemIds: string[]): Promise<{ success: boolean, message?: string, mark?: Mark }> {
+  if (!itemIds.length)
+    return { success: false, message: '未选择拆解维度' }
+
+  if (isMarking) {
+    return { success: false, message: '正在处理上一个标记...' }
+  }
+
+  isMarking = true
+
+  try {
+    const video = findActiveVideo()
+    if (!video)
+      return { success: false, message: '页面上未检测到视频' }
+
+    await waitForVideoMetadata(video, 1000)
+
+    const mark = await createVideoMark(video, { tags: itemIds })
+    const result = await sendMessage('add-mark', mark, 'background')
+
+    if (result && (result as any).success === false)
+      return { success: false, message: (result as any)?.error || '保存失败' }
+
+    return { success: true, mark }
+  }
+  catch (error) {
+    console.error('[VideoMarker] Error saving analysis mark:', error)
+    return { success: false, message: (error as Error).message }
+  }
+  finally {
+    setTimeout(() => {
+      isMarking = false
+    }, 500)
+  }
+}
+
+/**
+ * 页面内短暂显示反馈提示（导出供选择器复用同一 toast 心智）
+ */
+export function showFeedbackToast(message: string) {
   const toast = document.createElement('div')
   toast.textContent = message
   toast.style.cssText = `

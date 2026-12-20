@@ -4,6 +4,7 @@ import browser from 'webextension-polyfill'
 import VideoMarkNotePopup from './views/VideoMarkNotePopup.vue'
 import ScreenshotPreview from './views/ScreenshotPreview.vue'
 import CoachTip from './views/CoachTip.vue'
+import AnalysisSelector from './views/AnalysisSelector.vue'
 import type { Mark } from '~/logic/storage'
 import { ShadowDOMManager } from '~/logic/shadowDom'
 import { getMaxZIndex } from '~/logic/dom'
@@ -139,4 +140,42 @@ export function hideScreenshotPreview() {
   }
   removeShadowContainer(SCREENSHOT_CONTAINER_ID)
   screenshotContainer = null
+}
+
+// --- Analysis Selector（拆解维度选择器，Spec: 2026-12-20-analysis-mode-design）---
+const ANALYSIS_CONTAINER_ID = 'videomark-analysis-selector-container'
+let analysisApp: App | null = null
+let analysisContainer: HTMLDivElement | null = null
+
+export interface AnalysisSelectorOptions {
+  /** 打标成功回调（宿主用于刷新标记轨道） */
+  onMarked?: () => void
+}
+
+/** 挂载并显示拆解维度选择器（toggle 语义由 hideAnalysisSelector 完成） */
+export function showAnalysisSelector(options?: AnalysisSelectorOptions) {
+  if (analysisApp)
+    hideAnalysisSelector()
+
+  analysisContainer = createShadowContainer(ANALYSIS_CONTAINER_ID)
+
+  analysisApp = createApp({
+    setup() {
+      return () => h(AnalysisSelector, {
+        onMarked: options?.onMarked,
+        onClose: () => hideAnalysisSelector(),
+      })
+    },
+  })
+
+  analysisApp.mount(analysisContainer)
+}
+
+export function hideAnalysisSelector() {
+  if (analysisApp) {
+    analysisApp.unmount()
+    analysisApp = null
+  }
+  removeShadowContainer(ANALYSIS_CONTAINER_ID)
+  analysisContainer = null
 }
