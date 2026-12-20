@@ -72,3 +72,27 @@ AI 在验证阶段必须按三层架构呈现证据：
 - **合规检查**: `skills/custom/meta-compliance-checker/SKILL.md`
 - **技能同步脚本**: `scripts/sync-skills.sh` / `.ps1`
 - **手术切入式工作流**: `docs/superpowers/surgical-workflow-concept.md`
+
+---
+
+## SOP 脚本与门禁（自母库移植，2026-12-20）
+
+本仓 `scripts/` 持有 SOP 工具副本（源自母库 And-You-Driven-Template 体系），`lefthook.yml` 为门禁配置资产。
+
+### 路径解析规则
+
+1. 规范/流程/技能：本仓 `docs/standards/` + `skills/`（与母库同源同步）
+2. 运行时产物（Spec/Plan/handoff/decision/审计日志）：写入本仓对应目录
+3. 脚本：执行本仓 `scripts/` 副本（`bash scripts/xxx.sh` 或 `.\scripts\xxx.ps1`）
+
+### 门禁说明（接入偏差）
+
+- 本地 git hook 沿用 `simple-git-hooks`（lint-staged），未安装 lefthook；
+  `lefthook.yml` 仅为门禁资产，执行 `bash scripts/setup-dev.sh` 才会注册生效
+- 提交规范由 PR 层 CI 强制；常用检查：
+  - `bash scripts/check-ops-changelog.sh` 审计日志
+  - `bash scripts/check-docs-structure.sh` 文档结构
+  - `bash scripts/check-conventional-commit.sh <msg-file>` 提交规范
+  - `bash scripts/context-guard.sh` 上下文守卫
+  - `bash scripts/surgical-check.sh` 手术切入式工作流门禁
+  - `bash scripts/generate-indexes.sh` 索引再生（handoffs/decisions INDEX.md）
