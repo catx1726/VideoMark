@@ -6,21 +6,23 @@ defineProps<{
   isCreatingTag: boolean
   searchQuery: string
   compactMode: boolean
+  jumpDepth: number
 }>()
 
 const emit = defineEmits<{
   (e: 'update:newTagName', value: string): void
-  (e: 'create-tag'): void
-  (e: 'open-options'): void
+  (e: 'createTag'): void
+  (e: 'openOptions'): void
   (e: 'update:searchQuery', value: string): void
   (e: 'update:compactMode', value: boolean): void
-  (e: 'clear-search'): void
-  (e: 'start-creating-tag'): void
-  (e: 'cancel-creating-tag'): void
+  (e: 'clearSearch'): void
+  (e: 'startCreatingTag'): void
+  (e: 'cancelCreatingTag'): void
+  (e: 'jumpBack'): void
 }>()
 
 function onClearSearch() {
-  emit('clear-search')
+  emit('clearSearch')
 }
 </script>
 
@@ -59,7 +61,7 @@ function onClearSearch() {
           class="p-1.5 rounded-md transition-colors"
           :class="isCreatingTag ? 'bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-300' : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700'"
           title="新建标签"
-          @click="emit(isCreatingTag ? 'cancel-creating-tag' : 'start-creating-tag')"
+          @click="emit(isCreatingTag ? 'cancelCreatingTag' : 'startCreatingTag')"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -67,9 +69,23 @@ function onClearSearch() {
         </button>
 
         <button
+          class="p-1.5 rounded-md transition-colors"
+          :class="jumpDepth > 0
+            ? 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+            : 'text-neutral-300 dark:text-neutral-600 cursor-not-allowed'"
+          :disabled="jumpDepth === 0"
+          title="返回跳转前位置"
+          @click="emit('jumpBack')"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+          </svg>
+        </button>
+
+        <button
           class="p-1.5 text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
           title="打开设置"
-          @click="emit('open-options')"
+          @click="emit('openOptions')"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -98,12 +114,12 @@ function onClearSearch() {
           placeholder="新建标签..."
           class="border-neutral-200 dark:bg-neutral-700 dark:border-neutral-600 focus:ring-amber-500 flex-1 rounded-md border px-3 py-1.5 text-sm focus:outline-none focus:ring-2"
           @input="e => emit('update:newTagName', (e.target as HTMLInputElement).value)"
-          @keydown.enter="emit('create-tag')"
-          @keydown.esc="emit('cancel-creating-tag')"
+          @keydown.enter="emit('createTag')"
+          @keydown.esc="emit('cancelCreatingTag')"
         >
         <button
           class="bg-amber-500 hover:bg-amber-600 rounded-md px-4 py-1.5 text-sm font-medium text-neutral-900 transition-colors"
-          @click="emit('create-tag')"
+          @click="emit('createTag')"
         >
           创建
         </button>

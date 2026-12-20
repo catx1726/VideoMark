@@ -1,5 +1,6 @@
 import { sendMessage } from 'webext-bridge/content-script'
 import { showNotePopup } from './uiManager'
+import { videoJumpHistory } from './videoJumpHistory'
 import { settings } from '~/logic/settings'
 import { querySelectorAllDeep } from '~/logic/dom'
 import type { Mark } from '~/logic/storage'
@@ -581,7 +582,7 @@ export async function saveVideoMark(options?: { skipPopup?: boolean }): Promise<
 }
 
 /**
- * 跳转到视频标记的时间点
+ * 跳转到视频标记的时间点（seek 前自动捕获当前播放位置入跳转历史栈）
  */
 export function gotoVideoTimestamp(timestamp: number): boolean {
   const video = findActiveVideo()
@@ -591,6 +592,7 @@ export function gotoVideoTimestamp(timestamp: number): boolean {
   }
 
   try {
+    videoJumpHistory.push(video.currentTime)
     video.currentTime = timestamp
     video.play().catch(() => {})
     return true
@@ -598,6 +600,29 @@ export function gotoVideoTimestamp(timestamp: number): boolean {
   catch (error) {
     console.error('[VideoMarker] Failed to set video time:', error)
     return false
+  }
+}
+
+/**
+ * 跳转历史回退：弹出栈顶播放位置并恢复（「返回」本身不入栈）
+ */
+export function jumpVideoBack(): { success: boolean, depth: number, message?: string } {
+  const video = findActiveVideo()
+  if (!video)
+    return { success: false, depth: videoJumpHistory.depth, message: '页面上未检测到视频' }
+
+  const jumpPoint = videoJumpHistory.pop()
+  if (jumpPoint === undefined)
+    return { success: false, depth: 0, message: '没有可返回的跳转历史' }
+
+  try {
+    video.currentTime = jumpPoint
+    video.play().catch(() => {})
+    return { success: true, depth: videoJumpHistory.depth }
+  }
+  catch (error) {
+    console.error('[VideoMarker] Failed to restore playback position:', error)
+    return { success: false, depth: videoJumpHistory.depth, message: '恢复播放位置失败' }
   }
 }
 

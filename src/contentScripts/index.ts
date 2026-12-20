@@ -1,6 +1,7 @@
 import { onMessage } from 'webext-bridge/content-script'
 import { collectError } from '../logic/errorCollector'
-import { gotoVideoTimestamp, saveVideoMark } from './videoMarker'
+import { gotoVideoTimestamp, jumpVideoBack, saveVideoMark } from './videoMarker'
+import { videoJumpHistory } from './videoJumpHistory'
 import { initMarkTrack, refreshMarkTrack, startVideoDiscovery } from './markTrack'
 import { startPlaybackReporter } from './playbackReporter'
 import { showScreenshotPreview } from './uiManager'
@@ -68,10 +69,21 @@ onMessage('goto-video-mark', ({ data }) => {
   const { timestamp, isLive } = markData
   if (isLive) {
     console.log('[ContentScript] Live stream mark cannot jump to timestamp')
-    return { success: false, message: '直播内容无法跳转回历史时间点' }
+    // 直播不入跳转历史栈（无固定时间轴，Spec: 2026-12-20-jump-back-history）
+    return { success: false, depth: videoJumpHistory.depth, message: '直播内容无法跳转回历史时间点' }
   }
   const success = gotoVideoTimestamp(timestamp)
-  return { success, message: success ? undefined : '未找到视频元素或跳转失败' }
+  // 返回入栈后的历史深度，侧边栏借此无竞态地刷新「返回」按钮状态
+  return { success, depth: videoJumpHistory.depth, message: success ? undefined : '未找到视频元素或跳转失败' }
+})
+
+onMessage('video-jump-back', () => {
+  console.log('[ContentScript] Received video-jump-back')
+  return jumpVideoBack()
+})
+
+onMessage('get-video-jump-depth', () => {
+  return { depth: videoJumpHistory.depth }
 })
 
 onMessage('refresh-mark-track', async () => {
