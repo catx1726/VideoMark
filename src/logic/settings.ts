@@ -21,6 +21,7 @@ export const defaultSettings = {
   screenshotQuality: 0.5, // 截图 JPEG 质量（0~1）
   notePopupStrategy: 'always' as 'always' | 'never' | 'skip-fullscreen', // 备注弹框策略
   videoShortcutHintDone: false, // 视频标记弹窗首次打开时已展示快捷键提示行（本地偏好，不同步）
+  coachTipDone: false, // 首次引导浮层已展示过（或静默标记视为已学会）——本地偏好，不同步
 }
 
 export function isPageBlacklisted(url: string, blacklist: string[]): boolean {
