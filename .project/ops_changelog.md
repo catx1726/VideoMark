@@ -24,3 +24,6 @@
 | 2026-12-20 | OFFLOAD | handoffs/2026-12-20-phase2-remaining | Coach Tip/Tooltip 快捷键提示移交新会话（上下文管理：本会话已超阈值） | - | - |
 | 2026-12-20 | BRANCH | feat/shortcut-hint | Tooltip 提示移植（适配为视频标记弹窗一次性快捷键提示） | 550c9f4 | git checkout main |
 | 2026-12-20 | BRANCH | feat/coach-tip | Coach Tip 首次引导移植（视频语义：首次标记触发/静默=学会） | 21a8be1 | git checkout main |
+| 2026-12-20 | MERGE | PR #8 → main (21a8be1) | 标记弹窗一次性快捷键提示（键位动态读 commands） | 21a8be1 | git revert -m 1 21a8be1 |
+| 2026-12-20 | PROCESS | 分支拓扑勘误 | coach-tip 提交曾误落本地 main，已重整为 feat/coach-tip → PR #9 流程（Layer 3 评估器发现） | 0364f5c | - |
+| 2026-12-20 | MERGE | PR #9 → main (0364f5c) | Coach Tip 首次引导；Layer 3 PASS/High（父提交基线对照实测） | 0364f5c | git revert -m 1 0364f5c |

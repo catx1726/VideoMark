@@ -1,7 +1,7 @@
 # Handoff: 剩余母库同步项（Coach Tip / Tooltip 快捷键提示）
 
 **日期**: 2026-12-20
-**状态**: 待执行（Phase 2 尾段，建议新会话接续）
+**状态**: 已完成（2026-12-20，PR #8 Tooltip 提示 + PR #9 Coach Tip；本文档转为实施记录）
 **前置**: PR #4（截图 IDB 剥离）、#5（跳转回退）、#6（本地备份）、#7（SOP 脚本）已合并 main
 **母库**: /Users/shengmeng/Documents/code/2025/Highlight-Mark-Flow（local upstream）
 
