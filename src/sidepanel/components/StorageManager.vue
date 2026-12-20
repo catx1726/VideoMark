@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CLEANUP_DAYS_THRESHOLD } from '~/logic/config'
+import { CLEANUP_DAYS_THRESHOLD, STORAGE_SOFT_LIMIT_BYTES } from '~/logic/config'
 import { Z_LAYERS } from '~/logic/layers'
 
 const props = defineProps<{
@@ -10,8 +10,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'cleanup-old'): void
-  (e: 'cleanup-useless'): void
+  (e: 'cleanupOld'): void
+  (e: 'cleanupUseless'): void
   (e: 'update:expanded', value: boolean): void
 }>()
 
@@ -30,6 +30,10 @@ const barColorClass = computed(() => {
     return 'bg-yellow-500'
   return 'bg-amber-600'
 })
+
+// quota guard：8MB 软阈值告警（预留 storage.local 实际上限 20% 余量），消灭超配额静默失败
+const isQuotaWarning = computed(() => props.storageUsage > STORAGE_SOFT_LIMIT_BYTES)
+const usageMB = computed(() => (props.storageUsage / 1024 / 1024).toFixed(1))
 </script>
 
 <template>
@@ -38,6 +42,17 @@ const barColorClass = computed(() => {
     :style="{ zIndex: Z_LAYERS.fixedBar }"
     :class="isExpanded ? 'p-4' : 'px-3 py-2'"
   >
+    <!-- quota 警告条：仅超过 8MB 软阈值时显示 -->
+    <div
+      v-if="isQuotaWarning"
+      class="mb-2 flex items-center gap-2 rounded-md border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/40 px-3 py-1.5 text-xs text-red-700 dark:text-red-300"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+      </svg>
+      <span class="flex-1">存储占用 {{ usageMB }}MB 已超过 {{ (STORAGE_SOFT_LIMIT_BYTES / 1024 / 1024).toFixed(0) }}MB 软阈值，接近写入上限，建议使用下方清理功能或导出备份。</span>
+    </div>
+
     <!-- 始终可见的头部行 -->
     <div class="flex items-center gap-3">
       <svg
@@ -132,13 +147,13 @@ const barColorClass = computed(() => {
         <div class="mt-3 flex gap-2">
           <button
             class="bg-red-100 text-red-800 hover:bg-red-200 dark:bg-red-900/50 dark:text-red-400 dark:hover:bg-red-900 rounded-md px-3 py-1 text-sm font-medium transition-colors"
-            @click="emit('cleanup-old')"
+            @click="emit('cleanupOld')"
           >
             清理 {{ CLEANUP_DAYS_THRESHOLD }} 天前的标记
           </button>
           <button
             class="bg-yellow-100 text-yellow-800 hover:bg-yellow-200 dark:bg-yellow-900/50 dark:text-yellow-400 dark:hover:bg-yellow-900 rounded-md px-3 py-1 text-sm font-medium transition-colors"
-            @click="emit('cleanup-useless')"
+            @click="emit('cleanupUseless')"
           >
             清理无备注的标记
           </button>

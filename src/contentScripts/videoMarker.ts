@@ -4,6 +4,15 @@ import { settings } from '~/logic/settings'
 import { querySelectorAllDeep } from '~/logic/dom'
 import type { Mark } from '~/logic/storage'
 
+// 调试日志统一出口：仅 douyin 调试域输出（单点 eslint-disable，符合日志标准的集中式副作用管理）
+const IS_DEBUG_HOST = location.hostname.includes('douyin.com') || location.hostname.includes('iesdouyin.com')
+function debugLog(...args: unknown[]) {
+  if (IS_DEBUG_HOST) {
+    // eslint-disable-next-line no-console
+    console.log(...args)
+  }
+}
+
 export interface VideoInfo {
   currentTime: number
   duration: number | undefined
@@ -31,43 +40,32 @@ export function findActiveVideo(): HTMLVideoElement | null {
     }
   }
 
-  const isDebug = location.hostname.includes('douyin.com') || location.hostname.includes('iesdouyin.com')
-  if (isDebug) {
-    console.log('[VideoMarker] Searching for video elements...')
-  }
+  debugLog('[VideoMarker] Searching for video elements...')
 
   // 1. 当前页面搜索（含 Shadow DOM）
   const allVideos = querySelectorAllDeep('video') as unknown as HTMLVideoElement[]
-  if (isDebug) {
-    console.log(`[VideoMarker] Found ${allVideos.length} video elements in main document (with Shadow DOM)`)
-    allVideos.forEach((v, i) => {
-      const rect = v.getBoundingClientRect()
-      console.log(`[VideoMarker] Video ${i}: ${rect.width}x${rect.height}, paused=${v.paused}, currentTime=${v.currentTime}, src=${v.currentSrc?.substring(0, 50)}`)
-    })
-  }
+  debugLog(`[VideoMarker] Found ${allVideos.length} video elements in main document (with Shadow DOM)`)
+  allVideos.forEach((v, i) => {
+    const rect = v.getBoundingClientRect()
+    debugLog(`[VideoMarker] Video ${i}: ${rect.width}x${rect.height}, paused=${v.paused}, currentTime=${v.currentTime}, src=${v.currentSrc?.substring(0, 50)}`)
+  })
 
   // 2. 同时搜索所有 iframe 中的视频
   const iframes = document.querySelectorAll('iframe')
-  if (isDebug) {
-    console.log(`[VideoMarker] Found ${iframes.length} iframes`)
-  }
+  debugLog(`[VideoMarker] Found ${iframes.length} iframes`)
 
   for (const iframe of Array.from(iframes)) {
     try {
       const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document
       if (iframeDoc) {
         const iframeVideos = iframeDoc.querySelectorAll('video')
-        if (isDebug && iframeVideos.length > 0) {
-          console.log(`[VideoMarker] Found ${iframeVideos.length} videos in iframe`)
-        }
+        if (iframeVideos.length > 0)
+          debugLog(`[VideoMarker] Found ${iframeVideos.length} videos in iframe`)
         iframeVideos.forEach(v => allVideos.push(v as HTMLVideoElement))
       }
     }
-    catch (e) {
-      // 跨域 iframe 无法访问，忽略
-      if (isDebug) {
-        console.log('[VideoMarker] Cross-origin iframe skipped')
-      }
+    catch {
+      debugLog('[VideoMarker] Cross-origin iframe skipped')
     }
   }
 
@@ -83,24 +81,18 @@ export function findActiveVideo(): HTMLVideoElement | null {
     const isActuallyVisible = style.display !== 'none' && style.visibility !== 'hidden'
 
     if (!hasValidRect && !hasValidVideoSize) {
-      if (isDebug) {
-        console.log(`[VideoMarker] Video rejected: too small (rect=${rect.width}x${rect.height}, video=${video.videoWidth}x${video.videoHeight})`)
-      }
+      debugLog(`[VideoMarker] Video rejected: too small (rect=${rect.width}x${rect.height}, video=${video.videoWidth}x${video.videoHeight})`)
       continue
     }
     if (!isActuallyVisible) {
-      if (isDebug) {
-        console.log(`[VideoMarker] Video rejected: hidden (display=${style.display}, visibility=${style.visibility})`)
-      }
+      debugLog(`[VideoMarker] Video rejected: hidden (display=${style.display}, visibility=${style.visibility})`)
       continue
     }
 
     candidates.push(video)
   }
 
-  if (isDebug) {
-    console.log(`[VideoMarker] Total candidates after filtering: ${candidates.length}`)
-  }
+  debugLog(`[VideoMarker] Total candidates after filtering: ${candidates.length}`)
 
   if (candidates.length === 0) {
     // 平台特殊处理：尝试通过已知选择器查找
@@ -122,12 +114,10 @@ export function findActiveVideo(): HTMLVideoElement | null {
         }
       }
     }
-    
+
     // 抖音特殊处理
     if (hostname.includes('douyin.com') || hostname.includes('iesdouyin.com')) {
-      if (isDebug) {
-        console.log('[VideoMarker] Trying douyin-specific selectors...')
-      }
+      debugLog('[VideoMarker] Trying douyin-specific selectors...')
       const douyinSelectors = [
         'video',
         'xg-video video',
@@ -141,9 +131,7 @@ export function findActiveVideo(): HTMLVideoElement | null {
           const video = document.querySelector(selector) as HTMLVideoElement
           if (video) {
             const rect = video.getBoundingClientRect()
-            if (isDebug) {
-              console.log(`[VideoMarker] Found video via selector "${selector}": ${rect.width}x${rect.height}`)
-            }
+            debugLog(`[VideoMarker] Found video via selector "${selector}": ${rect.width}x${rect.height}`)
             if (rect.width >= 50 && rect.height >= 50) {
               cachedVideo = video
               cachedVideoTime = Date.now()
@@ -151,21 +139,17 @@ export function findActiveVideo(): HTMLVideoElement | null {
             }
           }
         }
-        catch (e) {
+        catch {
           // 忽略选择器错误
         }
       }
-      
+
       // 如果还是没找到，尝试更激进的策略：找任何 video 元素，不管可见性
-      if (isDebug) {
-        console.log('[VideoMarker] Trying aggressive search...')
-      }
+      debugLog('[VideoMarker] Trying aggressive search...')
       const allVideosAggressive = document.querySelectorAll('video')
       if (allVideosAggressive.length > 0) {
         const video = allVideosAggressive[0]
-        if (isDebug) {
-          console.log(`[VideoMarker] Using first video element found: ${video.videoWidth}x${video.videoHeight}`)
-        }
+        debugLog(`[VideoMarker] Using first video element found: ${video.videoWidth}x${video.videoHeight}`)
         cachedVideo = video
         cachedVideoTime = Date.now()
         return video
@@ -412,6 +396,10 @@ export function getVideoInfo(video: HTMLVideoElement): VideoInfo {
 
 /**
  * 创建视频标记数据对象
+ *
+ * 截图以 `screenshotDataUrl`（仅存在于消息传输中）交给 background，
+ * 由 background 转存 IndexedDB Blob 后回填 screenshotId——
+ * content script 严禁直接写扩展 IndexedDB（其 IDB 属于页面 origin）。
  */
 export async function createVideoMark(video: HTMLVideoElement): Promise<Mark> {
   const info = getVideoInfo(video)
@@ -453,7 +441,7 @@ export async function createVideoMark(video: HTMLVideoElement): Promise<Mark> {
     isLive,
     platform,
     videoSrc: info.src,
-    screenshot,
+    screenshotDataUrl: screenshot,
   }
 }
 
@@ -528,7 +516,7 @@ let isMarking = false
 export async function saveVideoMark(options?: { skipPopup?: boolean }): Promise<{ success: boolean, message?: string }> {
   // 防抖检查
   if (isMarking) {
-    console.log('[VideoMarker] Already processing a mark, skipping')
+    console.warn('[VideoMarker] Already processing a mark, skipping')
     return { success: false, message: '正在处理上一个标记...' }
   }
 

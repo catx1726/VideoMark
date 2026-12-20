@@ -4,6 +4,7 @@ import browser from 'webextension-polyfill'
 import TurndownService from 'turndown'
 import { marksByUrl } from '~/logic/storage'
 import type { Mark } from '~/logic/storage'
+import { blobToDataUrl, getScreenshotBlob } from '~/logic/screenshotStore'
 import type { MarkGroup } from '~/logic/tagTree'
 
 export function useMarkActions() {
@@ -190,13 +191,33 @@ export function useMarkActions() {
   }
 
   // ── Export functions (video-mark optimized) ──
-  function formatVideoMark(mark: Mark): string {
+
+  /**
+   * 批量解析截图 dataURL（IDB Blob → data URL）。
+   * 截图已剥离出 storage.local（Issue #3），导出时按需取回内嵌，保证单文件交付。
+   */
+  async function resolveScreenshotDataUrls(marks: Mark[]): Promise<Record<string, string>> {
+    const ids = [...new Set(marks.map(m => m.screenshotId).filter((id): id is string => Boolean(id)))]
+    const resolved = await Promise.all(ids.map(async (id) => {
+      try {
+        const blob = await getScreenshotBlob(id)
+        return blob ? ([id, await blobToDataUrl(blob)] as const) : undefined
+      }
+      catch {
+        return undefined
+      }
+    }))
+    return Object.fromEntries(resolved.filter((entry): entry is readonly [string, string] => Boolean(entry)))
+  }
+
+  function formatVideoMark(mark: Mark, screenshotDataUrls: Record<string, string> = {}): string {
     const urlWithTime = mark.timestamp !== undefined
       ? `${mark.url}${mark.url.includes('?') ? '&' : '?'}t=${Math.floor(mark.timestamp)}`
       : mark.url
     let md = `> **[${mark.text}](${urlWithTime})**\n\n`
-    if (mark.screenshot) {
-      md += `![截图](${mark.screenshot})\n\n`
+    const screenshot = mark.screenshot ?? screenshotDataUrls[mark.screenshotId ?? '']
+    if (screenshot) {
+      md += `![截图](${screenshot})\n\n`
     }
     if (mark.note) {
       md += `**备注**：${mark.note}\n\n`
@@ -205,16 +226,17 @@ export function useMarkActions() {
     return md
   }
 
-  function exportToMarkdown(urlData: { pageTitle: string, groups: MarkGroup[] }) {
+  async function exportToMarkdown(urlData: { pageTitle: string, groups: MarkGroup[] }) {
     const { pageTitle, groups } = urlData
     const firstMark = groups.length > 0 && groups[0].marks.length > 0 ? groups[0].marks[0] : null
     const pageURL = firstMark?.url || ''
+    const screenshots = await resolveScreenshotDataUrls(groups.flatMap(g => g.marks))
     let markdown = `> 来源：[${pageTitle}](${pageURL})\n\n---\n\n`
     for (const group of groups) {
       markdown += `**${group.title}**\n\n`
       for (const mark of group.marks) {
         if (mark.type === 'video') {
-          markdown += formatVideoMark(mark)
+          markdown += formatVideoMark(mark, screenshots)
         }
         else if (mark.html) {
           try {
@@ -237,7 +259,9 @@ export function useMarkActions() {
     downloadMarkdown(markdown, pageTitle)
   }
 
-  function exportTagFolder(folder: { tagName: string, pages: Record<string, any> }) {
+  async function exportTagFolder(folder: { tagName: string, pages: Record<string, any> }) {
+    const allMarks = Object.values(folder.pages).flatMap((page: any) => page.groups.flatMap((g: any) => g.marks as Mark[]))
+    const screenshots = await resolveScreenshotDataUrls(allMarks)
     let markdown = `**标签：${folder.tagName}**\n\n---\n\n`
     for (const [url, urlData] of Object.entries(folder.pages)) {
       const { pageTitle, groups } = urlData as any
@@ -246,7 +270,7 @@ export function useMarkActions() {
         markdown += `*${group.title}*\n\n`
         for (const mark of group.marks) {
           if (mark.type === 'video') {
-            markdown += formatVideoMark(mark)
+            markdown += formatVideoMark(mark, screenshots)
           }
           else if (mark.html) {
             try {
@@ -269,11 +293,12 @@ export function useMarkActions() {
     downloadMarkdown(markdown, folder.tagName)
   }
 
-  function exportGroup(url: string, group: any) {
+  async function exportGroup(url: string, group: any) {
+    const screenshots = await resolveScreenshotDataUrls(group.marks as Mark[])
     let md = `**分组：${group.title}**\n\n---\n\n`
     for (const mark of group.marks) {
       if (mark.type === 'video') {
-        md += formatVideoMark(mark)
+        md += formatVideoMark(mark, screenshots)
       }
       else if (mark.html) {
         try {
