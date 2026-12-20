@@ -5,8 +5,12 @@ import { FOLD } from '../composables/foldAnimation'
 import FoldPanel from './FoldPanel.vue'
 import { useUIState } from '../composables/useUIState'
 import MarkItem from './MarkItem.vue'
+import ShotCard from './ShotCard.vue'
 import TimelineView from './TimelineView.vue'
 import { Z_LAYERS } from '~/logic/layers'
+import { ANALYSIS_GROUP_TITLE, buildShotCards } from '~/logic/shotCard'
+import { tagsMetadata } from '~/logic/storage'
+import { settings } from '~/logic/settings'
 import type { Mark } from '~/logic/storage'
 import type { MarkGroup } from '~/logic/tagTree'
 
@@ -123,6 +127,14 @@ const sortedVideoMarks = computed(() => {
   return allMarks
     .filter(m => m.type === 'video')
     .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+})
+
+// --- 镜头卡（Analysis Mode）：拆解组渲染为聚合卡而非逐条标记 ---
+const analysisShotCards = computed(() => {
+  const group = props.urlData.groups.find(g => g.title === ANALYSIS_GROUP_TITLE)
+  if (!group)
+    return []
+  return buildShotCards(group.marks, tagsMetadata.value, { gapSeconds: settings.value.shotCardGapSeconds })
 })
 </script>
 
@@ -318,7 +330,15 @@ const sortedVideoMarks = computed(() => {
             </header>
 
             <FoldPanel :show="!isGroupCollapsed(group.title)" :mark-count="group.count">
-              <ul class="space-y-3 pl-3 pt-2">
+              <ul v-if="group.title === ANALYSIS_GROUP_TITLE" class="space-y-3 pl-3 pt-2">
+                <ShotCard
+                  v-for="card in analysisShotCards"
+                  :key="`${card.id}-${card.marks.length}`"
+                  :card="card"
+                  @goto="m => emit('goto-mark', m)"
+                />
+              </ul>
+              <ul v-else class="space-y-3 pl-3 pt-2">
                 <MarkItem
                   v-for="mark in group.marks"
                   :key="mark.id"

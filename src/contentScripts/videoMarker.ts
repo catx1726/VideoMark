@@ -4,6 +4,7 @@ import { videoJumpHistory } from './videoJumpHistory'
 import { shouldShowCoachTip } from '~/logic/coachTip'
 import { settings } from '~/logic/settings'
 import { querySelectorAllDeep } from '~/logic/dom'
+import { ANALYSIS_GROUP_TITLE } from '~/logic/shotCard'
 import type { Mark } from '~/logic/storage'
 
 // 调试日志统一出口：仅 douyin 调试域输出（单点 eslint-disable，符合日志标准的集中式副作用管理）
@@ -432,7 +433,7 @@ export async function createVideoMark(video: HTMLVideoElement, options?: { tags?
     title: document.title,
     domIndex: Math.round(info.currentTime * 1000), // 用于按时间排序
     tags: options?.tags?.length ? options.tags : ['inbox'],
-    contextTitle: isAnalysisMark ? '🎯 镜头拆解' : '🎬 视频标记',
+    contextTitle: isAnalysisMark ? ANALYSIS_GROUP_TITLE : '🎬 视频标记',
     contextLevel: 7,
     contextSelector: 'body',
     contextOrder: -1,

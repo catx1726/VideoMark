@@ -4,7 +4,7 @@ import { sendMessage } from 'webext-bridge/options'
 import browser from 'webextension-polyfill'
 import { filterTagTree } from './searchFilter'
 import { type Mark, marksByUrl, tagsMetadata } from '~/logic/storage'
-import { type TagTree, buildTagTree } from '~/logic/tagTree'
+import { type TagTree, buildTagTree, formatHierarchicalTagName, sortTagTreeHierarchically } from '~/logic/tagTree'
 
 export function useSidepanelData() {
   const structuredMarks = ref<TagTree>({ inbox: { tagName: '收集箱 (Inbox)', totalMarks: 0, pages: {} } })
@@ -52,7 +52,13 @@ export function useSidepanelData() {
     debounceTimer = setTimeout(() => {
       if (!isSidepanelActive.value)
         return
-      structuredMarks.value = buildTagTree(marksByUrl.value, tagsMetadata.value)
+      const tree = buildTagTree(marksByUrl.value, tagsMetadata.value)
+      // 拆解层级（Analysis Mode）：层级桶面包屑命名 + 父前子后排序（存量普通标签不受影响）
+      for (const [tagId, folder] of Object.entries(tree)) {
+        if (tagId !== 'inbox')
+          folder.tagName = formatHierarchicalTagName(tagId, tagsMetadata.value)
+      }
+      structuredMarks.value = sortTagTreeHierarchically(tree, tagsMetadata.value)
     }, 50)
   }, { deep: true, immediate: true, flush: 'post' })
 

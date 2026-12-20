@@ -19,6 +19,14 @@ export interface ShotCardOptions {
 
 const DEFAULT_GAP_SECONDS = 5
 
+/** 拆解标记的聚合组标题（content script 创建流与侧边栏渲染层共用） */
+export const ANALYSIS_GROUP_TITLE = '🎯 镜头拆解'
+
+/** 卡内全部打点均属手动组（shotGroupId）→ 手动镜头（自动卡无 groupId） */
+export function isManualShot(card: ShotCard): boolean {
+  return card.marks.length > 0 && card.marks.every(m => !!m.shotGroupId)
+}
+
 /**
  * 解析单个标记的域根集合：细目 → 类别 → 域（沿 parentId 链回溯，保序去重）
  * 无层级 tag（如 inbox）解析为自身（根无子节点 → 不具备自动合并资格）

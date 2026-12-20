@@ -163,7 +163,6 @@ defineExpose({ show, hide })
           class="w-full text-[10px] tracking-wide text-neutral-400 dark:text-neutral-500"
         >{{ item.category }}</span>
         <button
-          :key="item.id"
           class="flex items-center gap-[6px] rounded-md border border-neutral-200 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-700 px-[10px] py-[6px] text-[13px] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-600 transition-colors"
           @click="markItem(item.id, item.name)"
         >

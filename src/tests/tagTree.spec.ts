@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildTagTree, buildTagHierarchy } from '../logic/tagTree'
+import { buildTagTree, buildTagHierarchy, formatHierarchicalTagName, sortTagTreeHierarchically } from '../logic/tagTree'
+import type { TagTree } from '../logic/tagTree'
 import type { Mark, Tag } from '../logic/storage'
 
 describe('buildTagTree', () => {
@@ -139,5 +140,36 @@ describe('buildTagHierarchy（parentId 层级展开）', () => {
     }
     const roots = buildTagHierarchy(cyclic)
     expect(roots.length).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('formatHierarchicalTagName / sortTagTreeHierarchically', () => {
+  const tags: Record<string, Tag> = {
+    'dom-a': { id: 'dom-a', name: '剪辑节奏', color: '#F59E0B', createdAt: 1 },
+    'cat-a1': { id: 'cat-a1', name: '转场', color: '#F59E0B', parentId: 'dom-a', createdAt: 2 },
+    'item-a1': { id: 'item-a1', name: '匹配剪辑', color: '#F59E0B', parentId: 'cat-a1', createdAt: 3 },
+    'flat': { id: 'flat', name: '普通标签', color: '#999', createdAt: 4 },
+  }
+
+  it('无层级 tag 返回原名', () => {
+    expect(formatHierarchicalTagName('flat', tags)).toBe('普通标签')
+    expect(formatHierarchicalTagName('dom-a', tags)).toBe('剪辑节奏')
+  })
+
+  it('层级 tag 返回域→类别→细目面包屑', () => {
+    expect(formatHierarchicalTagName('item-a1', tags)).toBe('剪辑节奏 / 转场 / 匹配剪辑')
+    expect(formatHierarchicalTagName('cat-a1', tags)).toBe('剪辑节奏 / 转场')
+  })
+
+  it('排序应父前子后（深度优先），inbox 保持首位，普通标签殿后', () => {
+    const tree: TagTree = {
+      'flat': { tagName: '普通标签', totalMarks: 0, pages: {} },
+      'item-a1': { tagName: '匹配剪辑', totalMarks: 0, pages: {} },
+      'inbox': { tagName: '收集箱 (Inbox)', totalMarks: 0, pages: {} },
+      'cat-a1': { tagName: '转场', totalMarks: 0, pages: {} },
+      'dom-a': { tagName: '剪辑节奏', totalMarks: 0, pages: {} },
+    }
+    const sorted = sortTagTreeHierarchically(tree, tags)
+    expect(Object.keys(sorted)).toEqual(['inbox', 'dom-a', 'cat-a1', 'item-a1', 'flat'])
   })
 })
