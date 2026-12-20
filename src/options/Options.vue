@@ -3,13 +3,26 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch, watchEffect } f
 import { cloneDeep } from 'lodash-es'
 import browser from 'webextension-polyfill'
 import { sendMessage } from 'webext-bridge/options'
+import { unzipSync, zipSync } from 'fflate'
 import { getLogs } from '../logic/errorCollector'
 import { getActiveSectionId } from './scrollSpy'
-import { settings } from '~/logic/settings'
+import { settings, settingsReady } from '~/logic/settings'
 import { Z_LAYERS } from '~/logic/layers'
 import { isDark } from '~/logic/theme'
 import { dataReady, marksByUrl, syncConfig, syncReady, syncStatus, tagsMetadata, tagsReady } from '~/logic/storage'
 import { createGist, getGists } from '~/logic/sync'
+import { getScreenshotBlob, putScreenshot } from '~/logic/screenshotStore'
+import {
+  BackupParseError,
+  applyBackup,
+  buildBackup,
+  buildZipEntries,
+  collectScreenshotIds,
+  countBackupStats,
+  parseBackupZip,
+  restoredSettings,
+} from '~/logic/backup'
+import type { BackupFile } from '~/logic/backup'
 import { t } from '~/logic/i18n'
 import { VIDEO_MARK_COMMAND } from '~/logic/config'
 
@@ -54,7 +67,9 @@ async function updateVideoMarkShortcut() {
       shortcut: videoMarkShortcut.value.trim() || undefined,
     })
     shortcutSuccess.value = '快捷键已更新！'
-    setTimeout(() => { shortcutSuccess.value = '' }, 2000)
+    setTimeout(() => {
+      shortcutSuccess.value = ''
+    }, 2000)
   }
   catch (e: any) {
     shortcutError.value = e.message || '格式无效，请检查快捷键组合'
@@ -85,37 +100,152 @@ const alertInfo = reactive({
   title: '提示',
   message: '',
   isHtml: false,
+  onConfirm: null as (() => void) | null,
 })
 
 function showAlert(message: string, title = '提示', isHtml = false) {
   alertInfo.title = title
   alertInfo.message = message
   alertInfo.isHtml = isHtml
+  alertInfo.onConfirm = null
   alertInfo.visible = true
+}
+
+/** 确认/取消双按钮模态（导入等不可逆操作前使用） */
+function showConfirmDialog(message: string, onConfirm: () => void, title = '确认') {
+  alertInfo.title = title
+  alertInfo.message = message
+  alertInfo.isHtml = false
+  alertInfo.onConfirm = onConfirm
+  alertInfo.visible = true
+}
+
+function confirmAlert() {
+  const callback = alertInfo.onConfirm
+  hideAlert()
+  callback?.()
+}
+
+// ========== 备份与恢复 ==========
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const backupBusy = ref(false)
+
+const backupErrorMessages: Record<string, string> = {
+  json: '文件不是有效的备份包（无法解析）。',
+  format: '不是 VideoMark 备份文件。',
+  version: '备份版本不受支持，请先升级扩展。',
+  data: '备份数据不完整，无法导入。',
+}
+
+async function exportBackup() {
+  if (backupBusy.value)
+    return
+  backupBusy.value = true
+  try {
+    await Promise.all([dataReady, tagsReady, settingsReady])
+    const backup = buildBackup(marksByUrl.value, tagsMetadata.value, { ...settings.value })
+    const shotIds = collectScreenshotIds(marksByUrl.value)
+    const screenshots = []
+    for (const id of shotIds) {
+      const blob = await getScreenshotBlob(id)
+      if (!blob)
+        continue
+      screenshots.push({
+        markId: id,
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        mime: blob.type || 'application/octet-stream',
+      })
+    }
+
+    const zipped = zipSync(buildZipEntries(backup, screenshots))
+    const blob = new Blob([zipped], { type: 'application/zip' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    a.download = `videomark-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.zip`
+    a.click()
+    URL.revokeObjectURL(url)
+
+    const stats = countBackupStats(backup)
+    showAlert(`已导出 ${stats.marks} 条标记、${stats.tags} 个标签、${screenshots.length} 张截图。`, '备份完成')
+  }
+  catch (error) {
+    console.error('[Backup] Export failed:', error)
+    showAlert(`导出失败：${(error as Error).message}`)
+  }
+  finally {
+    backupBusy.value = false
+  }
+}
+
+function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // 允许再次选择同一文件
+  if (!file || backupBusy.value)
+    return
+
+  backupBusy.value = true
+  file.arrayBuffer()
+    .then(buf => parseBackupZip(unzipSync(new Uint8Array(buf))))
+    .then(({ backup, screenshots }) => {
+      const stats = countBackupStats(backup)
+      showConfirmDialog(
+        `导入 ${new Date(backup.exportedAt).toLocaleString()} 的备份？\n包含 ${stats.marks} 条标记、${stats.tags} 个标签、${screenshots.length} 张截图。合并导入不会删除现有数据。`,
+        () => void applyImportedBackup(backup, screenshots),
+        '导入备份',
+      )
+    })
+    .catch((err) => {
+      const kind = err instanceof BackupParseError ? err.kind : 'json'
+      showAlert(backupErrorMessages[kind] ?? backupErrorMessages.json, '导入失败')
+    })
+    .finally(() => {
+      backupBusy.value = false
+    })
+}
+
+async function applyImportedBackup(
+  backup: BackupFile,
+  screenshots: Array<{ markId: string, bytes: Uint8Array, mime: string }>,
+) {
+  try {
+    await Promise.all([dataReady, tagsReady, settingsReady])
+    const merged = applyBackup(marksByUrl.value, tagsMetadata.value, backup)
+    marksByUrl.value = merged.marks
+    tagsMetadata.value = merged.tags
+    // 整体替换设置：既有 watch(settings, deep) 会自动把 localSettings 同步回来
+    settings.value = restoredSettings(backup)
+
+    let restoredShots = 0
+    for (const shot of screenshots) {
+      try {
+        await putScreenshot(shot.markId, new Blob([shot.bytes], { type: shot.mime }))
+        restoredShots++
+      }
+      catch (error) {
+        console.warn('[Backup] Screenshot restore failed:', shot.markId, error)
+      }
+    }
+
+    const markCount = Object.values(merged.marks).reduce((sum, list) => sum + list.length, 0)
+    showAlert(`已导入 ${markCount} 条标记、${Object.keys(merged.tags).length} 个标签、${restoredShots} 张截图。`, '导入完成')
+  }
+  catch (error) {
+    console.error('[Backup] Import failed:', error)
+    showAlert(`导入失败：${(error as Error).message}`, '导入失败')
+  }
 }
 
 function hideAlert() {
   alertInfo.visible = false
+  alertInfo.onConfirm = null
 }
 
 function showSyncHelp() {
   showAlert(t('sync.helpContent'), t('sync.helpTitle'), true)
-}
-
-function addColor() {
-  localSettings.highlightColors.push('#000000')
-}
-
-function removeColor(index: number) {
-  if (localSettings.highlightColors.length <= 1) {
-    showAlert('至少需要保留一种高亮颜色。')
-    return
-  }
-  // If removing the default color, set a new default
-  if (localSettings.highlightColors[index] === localSettings.defaultHighlightColor)
-    localSettings.defaultHighlightColor = localSettings.highlightColors[index === 0 ? 1 : 0]
-
-  localSettings.highlightColors.splice(index, 1)
 }
 
 async function saveSettings() {
@@ -217,14 +347,14 @@ async function connectSync() {
 
 async function triggerPull({ force = false, timeoutMs = 8000, token = '', gistId = '' } = {}) {
   const payload = { force, token, gistId }
-  console.log('[Options] triggerPull started', { force, hasToken: !!token, hasGistId: !!gistId })
+  console.warn('[Options] triggerPull started', { force, hasToken: !!token, hasGistId: !!gistId })
   try {
     const result = await withTimeout(
       sendMessage('trigger-sync', payload, 'background'),
       timeoutMs,
       'trigger-sync timeout',
     )
-    console.log('[Options] webext-bridge trigger-sync succeeded:', result)
+    console.warn('[Options] webext-bridge trigger-sync succeeded:', result)
     return result
   }
   catch (bridgeError: any) {
@@ -234,7 +364,7 @@ async function triggerPull({ force = false, timeoutMs = 8000, token = '', gistId
       timeoutMs,
       'trigger-sync-pull timeout',
     )
-    console.log('[Options] runtime fallback trigger-sync-pull result:', fallbackResult)
+    console.warn('[Options] runtime fallback trigger-sync-pull result:', fallbackResult)
     return fallbackResult
   }
 }
@@ -248,6 +378,7 @@ const navItems = [
   { id: 'blacklist', label: '网站黑名单' },
   { id: 'error-logs', label: '错误日志' },
   { id: 'github-sync', label: 'GitHub 同步' },
+  { id: 'backup', label: '备份与恢复' },
   { id: 'about', label: '关于' },
 ]
 
@@ -785,6 +916,39 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <!-- Backup -->
+        <div id="backup" class="setting-card scroll-mt-8">
+          <h2 class="text-[18px] font-semibold mb-[12px]">
+            备份与恢复
+          </h2>
+          <p class="text-[14px] text-neutral-500 mb-[12px]">
+            导出全量数据（标记、标签、设置、截图）为 zip 文件；导入时合并数据，不会丢失现有标记。
+          </p>
+          <div class="flex gap-2">
+            <button
+              class="px-[16px] py-2 text-[14px] font-medium text-neutral-900 bg-amber-500 rounded-md hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="backupBusy"
+              @click="exportBackup"
+            >
+              {{ backupBusy ? '处理中…' : '导出备份' }}
+            </button>
+            <button
+              class="px-[16px] py-2 text-[14px] font-medium text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-700 rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="backupBusy"
+              @click="fileInputRef?.click()"
+            >
+              导入备份
+            </button>
+            <input
+              ref="fileInputRef"
+              type="file"
+              accept=".zip,application/zip"
+              class="hidden"
+              @change="onImportFile"
+            >
+          </div>
+        </div>
+
         <!-- About -->
         <div id="about" class="setting-card scroll-mt-8">
           <h2 class="text-[18px] font-semibold mb-[12px]">
@@ -817,12 +981,19 @@ onUnmounted(() => {
         <p v-else class="text-[14px] mb-[24px]">
           {{ alertInfo.message }}
         </p>
-        <div class="flex justify-end">
+        <div class="flex justify-end gap-2">
           <button
-            class="px-[16px] py-2 text-[14px] font-medium text-neutral-900 bg-amber-500 rounded-md hover:bg-amber-600"
+            v-if="alertInfo.onConfirm"
+            class="px-[16px] py-2 text-[14px] font-medium text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-600"
             @click="hideAlert"
           >
-            确认
+            取消
+          </button>
+          <button
+            class="px-[16px] py-2 text-[14px] font-medium text-neutral-900 bg-amber-500 rounded-md hover:bg-amber-600"
+            @click="alertInfo.onConfirm ? confirmAlert() : hideAlert()"
+          >
+            {{ alertInfo.onConfirm ? '确定' : '确认' }}
           </button>
         </div>
       </div>

@@ -82,7 +82,7 @@ export function parseBackupFile(text: string): BackupFile {
     if (!Array.isArray(list))
       throw new BackupParseError('data', 'marks values must be arrays')
   }
-  return parsed as BackupFile
+  return parsed as unknown as BackupFile
 }
 
 export function applyBackup(
