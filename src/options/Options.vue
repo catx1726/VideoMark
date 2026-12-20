@@ -26,6 +26,7 @@ import {
 } from '~/logic/backup'
 import type { BackupFile } from '~/logic/backup'
 import { t } from '~/logic/i18n'
+import AnalysisTemplatePanel from './components/AnalysisTemplatePanel.vue'
 import { VIDEO_MARK_COMMAND } from '~/logic/config'
 
 // Local state for editing to enable explicit saving
@@ -45,6 +46,7 @@ watchEffect(() => {
 
 // --- 快捷键设置 ---
 const videoMarkShortcut = ref('Ctrl+Shift+L')
+const analysisShortcut = ref('')
 const shortcutError = ref('')
 const shortcutSuccess = ref('')
 
@@ -54,6 +56,9 @@ onMounted(async () => {
     const cmd = commands.find(c => c.name === VIDEO_MARK_COMMAND)
     if (cmd?.shortcut)
       videoMarkShortcut.value = cmd.shortcut
+    const analysisCmd = commands.find(c => c.name === 'analysis-mode')
+    if (analysisCmd?.shortcut)
+      analysisShortcut.value = analysisCmd.shortcut
   }
   catch {
     // ignore
@@ -388,6 +393,7 @@ const navItems = [
   { id: 'shortcuts', label: '快捷键设置' },
   { id: 'appearance', label: '外观' },
   { id: 'video-mark', label: '视频标记设置' },
+  { id: 'analysis-template', label: '拆解模板' },
   { id: 'blacklist', label: '网站黑名单' },
   { id: 'error-logs', label: '错误日志' },
   { id: 'github-sync', label: 'GitHub 同步' },
@@ -643,6 +649,14 @@ onUnmounted(() => {
                 <span class="text-[13px] text-neutral-500">点击浏览器工具栏上的扩展图标即可打开侧边栏</span>
               </div>
             </div>
+            <div class="flex items-center gap-[16px]">
+              <label class="w-[96px] shrink-0">拆解模式:</label>
+              <div class="flex-1 flex items-center gap-2">
+                <kbd v-if="analysisShortcut" class="font-mono text-[12px] bg-neutral-100 dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded px-2 py-0.5">{{ analysisShortcut }}</kbd>
+                <span v-else class="text-[13px] text-neutral-500">Alt+Shift+A（可在浏览器扩展快捷键管理页自定义）</span>
+                <span class="text-[13px] text-neutral-500">呼出/关闭拆解维度选择器（Analysis Mode）</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -840,6 +854,20 @@ onUnmounted(() => {
               <strong>💡 提示：</strong>部分视频网站（如 Netflix、Disney+）受 DRM/CORS 保护，截图功能可能不可用。
             </div>
           </div>
+        </div>
+
+        <!-- Analysis Template（拆解模板，Analysis Mode，Spec: 2026-12-20-analysis-mode-design） -->
+        <div id="analysis-template" class="setting-card scroll-mt-8">
+          <h2 class="text-[18px] font-semibold mb-[12px] flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M10 3.5a1.5 1.5 0 013 0V5h2.5A1.5 1.5 0 0117 6.5v3a1.5 1.5 0 01-1.5 1.5H13v3.5a1.5 1.5 0 01-1.5 1.5h-3A1.5 1.5 0 017 14.5V11H4.5A1.5 1.5 0 013 9.5v-3A1.5 1.5 0 014.5 5H7V3.5a1.5 1.5 0 011.5-1.5h1.5z" />
+            </svg>
+            拆解模板
+          </h2>
+          <p class="text-[14px] text-neutral-500 mb-[16px]">
+            拆解模式（播放中 Alt+Shift+A 呼出）的分析维度模板，源自《电影艺术》分析框架。
+          </p>
+          <AnalysisTemplatePanel />
         </div>
 
         <!-- Blacklist -->
