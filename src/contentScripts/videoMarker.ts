@@ -1,6 +1,7 @@
 import { sendMessage } from 'webext-bridge/content-script'
-import { showNotePopup } from './uiManager'
+import { showCoachTip, showNotePopup } from './uiManager'
 import { videoJumpHistory } from './videoJumpHistory'
+import { shouldShowCoachTip } from '~/logic/coachTip'
 import { settings } from '~/logic/settings'
 import { querySelectorAllDeep } from '~/logic/dom'
 import type { Mark } from '~/logic/storage'
@@ -547,6 +548,16 @@ export async function saveVideoMark(options?: { skipPopup?: boolean }): Promise<
     // 根据配置决定是否弹出备注框（静默快速标记强制跳过）
     const strategy = settings.value.notePopupStrategy || 'always'
     const shouldSkipPopup = options?.skipPopup || strategy === 'never' || (strategy === 'skip-fullscreen' && isFullscreen())
+
+    // Coach Tip：首次成功标记时一次性引导（静默标记视为已学会，Spec: 2026-12-20-coach-tip-design）
+    if (shouldShowCoachTip({ markSucceeded: true, isSilentMark: shouldSkipPopup, coachTipDone: settings.value.coachTipDone })) {
+      settings.value.coachTipDone = true
+      showCoachTip()
+    }
+    else if (shouldSkipPopup && !settings.value.coachTipDone) {
+      // 静默标记 = 学会即标记，不展示引导但置位
+      settings.value.coachTipDone = true
+    }
 
     if (!shouldSkipPopup) {
       showNotePopup(mark, async (note: string) => {

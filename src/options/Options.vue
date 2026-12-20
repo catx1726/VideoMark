@@ -12,6 +12,7 @@ import { isDark } from '~/logic/theme'
 import { dataReady, marksByUrl, syncConfig, syncReady, syncStatus, tagsMetadata, tagsReady } from '~/logic/storage'
 import { createGist, getGists } from '~/logic/sync'
 import { getScreenshotBlob, putScreenshot } from '~/logic/screenshotStore'
+import { isReshowDisabled } from '~/logic/coachTip'
 import {
   BackupParseError,
   applyBackup,
@@ -129,6 +130,15 @@ function confirmAlert() {
 // ========== 备份与恢复 ==========
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const backupBusy = ref(false)
+
+// --- 首次引导状态行（双用途：isReshowDisabled 同判文案与按钮禁用，见 logic/coachTip.ts）---
+const isOnboardingReshowDisabled = computed(() => isReshowDisabled(settings.value.coachTipDone, settings.value.videoShortcutHintDone))
+
+function reshowOnboarding() {
+  settings.value.coachTipDone = false
+  settings.value.videoShortcutHintDone = false
+  showAlert('已重置首次引导。下次标记视频时将重新出现引导提示。', '引导已重置')
+}
 
 const backupErrorMessages: Record<string, string> = {
   json: '文件不是有效的备份包（无法解析）。',
@@ -551,6 +561,20 @@ onUnmounted(() => {
                   </li>
                 </ul>
               </div>
+            </div>
+
+            <!-- 首次引导状态（Coach Tip / 快捷键提示，Spec: 2026-12-20-coach-tip-design） -->
+            <div class="pt-2 border-t border-neutral-100 dark:border-neutral-700 flex items-center justify-between gap-2">
+              <p class="text-[13px] text-neutral-500 dark:text-neutral-400">
+                {{ isOnboardingReshowDisabled ? '首次引导尚未展示过（标记第一个视频后自动出现）' : '首次引导已展示过。再次显示将在你下次标记视频时出现。' }}
+              </p>
+              <button
+                class="flex-shrink-0 px-[12px] py-1.5 text-[13px] font-medium text-neutral-900 bg-amber-500 rounded-md hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                :disabled="isOnboardingReshowDisabled"
+                @click="reshowOnboarding"
+              >
+                重新显示引导
+              </button>
             </div>
 
             <!-- Acknowledgments -->
