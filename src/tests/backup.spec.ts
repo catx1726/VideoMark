@@ -6,11 +6,13 @@ import {
   BACKUP_VERSION,
   type BackupFile,
   BackupParseError,
+  MAX_UNCOMPRESSED_BYTES,
   applyBackup,
   buildBackup,
   buildZipEntries,
   collectScreenshotIds,
   countBackupStats,
+  filterReferencedScreenshots,
   mimeFromExtension,
   parseBackupFile,
   parseBackupZip,
@@ -220,5 +222,40 @@ describe('截图扩展映射与收集（AC-4）', () => {
       ],
     }
     expect(collectScreenshotIds(marks)).toEqual(['shot-a'])
+  })
+})
+
+describe('备份加固（PR #6 评估器建议）', () => {
+  it('should_reject_array_shaped_marks_with_kind_data', () => {
+    const backup = makeBackup()
+    const text = JSON.stringify({ ...backup, data: { ...backup.data, marks: ['not-object'] } })
+    try {
+      parseBackupFile(text)
+      expect.unreachable()
+    }
+    catch (err) {
+      expect((err as BackupParseError).kind).toBe('data')
+    }
+  })
+
+  it('should_reject_zip_exceeding_uncompressed_limit', () => {
+    const backup = makeBackup()
+    const bigBytes = new Uint8Array(1024)
+    const entries = buildZipEntries(backup, [])
+    // 构造一个超限 entry（模拟 zip-bomb 解压产物），直接注入 entry 表
+    entries['screenshots/bomb.bin'] = new Uint8Array(MAX_UNCOMPRESSED_BYTES + 1)
+    void bigBytes
+    expect(() => parseBackupZip(entries)).toThrow(BackupParseError)
+  })
+
+  it('should_filter_orphan_screenshots_not_referenced_by_merged_marks', () => {
+    const marks = { u: [makeMark('a', { screenshotId: 'shot-a' })] }
+    const screenshots = [
+      { markId: 'shot-a', bytes: new Uint8Array([1]), mime: 'image/jpeg' },
+      { markId: 'shot-orphan', bytes: new Uint8Array([2]), mime: 'image/jpeg' },
+    ]
+    const filtered = filterReferencedScreenshots(screenshots, marks)
+    expect(filtered).toHaveLength(1)
+    expect(filtered[0].markId).toBe('shot-a')
   })
 })

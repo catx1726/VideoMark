@@ -20,6 +20,7 @@ import {
   buildZipEntries,
   collectScreenshotIds,
   countBackupStats,
+  filterReferencedScreenshots,
   parseBackupZip,
   restoredSettings,
 } from '~/logic/backup'
@@ -229,8 +230,10 @@ async function applyImportedBackup(
     // 整体替换设置：既有 watch(settings, deep) 会自动把 localSettings 同步回来
     settings.value = restoredSettings(backup)
 
+    // 孤儿防护：仅还原合并后 marks 实际引用的截图
+    const referenced = filterReferencedScreenshots(screenshots, merged.marks)
     let restoredShots = 0
-    for (const shot of screenshots) {
+    for (const shot of referenced) {
       try {
         await putScreenshot(shot.markId, new Blob([shot.bytes], { type: shot.mime }))
         restoredShots++

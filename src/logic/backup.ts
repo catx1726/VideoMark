@@ -60,7 +60,8 @@ export function buildBackup(
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+  // 排除数组与 null：数组形状的 marks/tags/settings 应走 data 校验失败而非伪装通过
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function parseBackupFile(text: string): BackupFile {
@@ -159,10 +160,34 @@ export function buildZipEntries(
   return entries
 }
 
-/** 解析 zip entry 表：仅接受 screenshots/ 平层文件，深层路径与陌生文件忽略 */
+/** 解压后总字节上限（zip-bomb 防御第二道闸：解压产物超限直接拒绝处理）。输入文件体积由 UI 层先行限制 */
+export const MAX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024
+
+/**
+ * 过滤出合并后 marks 实际引用的截图（孤儿防护：zip 内无主截图不入 IDB）
+ */
+export function filterReferencedScreenshots(
+  screenshots: BackupScreenshotFile[],
+  mergedMarks: Record<string, Mark[]>,
+): BackupScreenshotFile[] {
+  const referencedIds = new Set<string>()
+  for (const marks of Object.values(mergedMarks)) {
+    for (const mark of marks) {
+      if (typeof mark?.screenshotId === 'string' && mark.screenshotId)
+        referencedIds.add(mark.screenshotId)
+    }
+  }
+  return screenshots.filter(shot => referencedIds.has(shot.markId))
+}
+
+/** 解析 zip entry 表：仅接受 screenshots/ 平层文件，深层路径与陌生文件忽略；解压总量超限抛 data 错误 */
 export function parseBackupZip(
   entries: Record<string, Uint8Array>,
 ): { backup: BackupFile, screenshots: BackupScreenshotFile[] } {
+  const totalBytes = Object.values(entries).reduce((sum, bytes) => sum + bytes.length, 0)
+  if (totalBytes > MAX_UNCOMPRESSED_BYTES)
+    throw new BackupParseError('data', `Backup exceeds uncompressed size limit (${MAX_UNCOMPRESSED_BYTES} bytes)`)
+
   const backupJson = entries['backup.json']
   if (!backupJson)
     throw new BackupParseError('format', 'backup.json missing from zip')
