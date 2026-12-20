@@ -4,7 +4,7 @@ import { gotoVideoTimestamp, jumpVideoBack, saveVideoMark } from './videoMarker'
 import { videoJumpHistory } from './videoJumpHistory'
 import { initMarkTrack, refreshMarkTrack, startVideoDiscovery } from './markTrack'
 import { startPlaybackReporter } from './playbackReporter'
-import { showScreenshotPreview } from './uiManager'
+import { showScreenshotPreview, showAnalysisSelector, hideAnalysisSelector } from './uiManager'
 import { isPageBlacklisted, settings, settingsReady } from '~/logic/settings'
 import '../styles'
 
@@ -62,6 +62,24 @@ onMessage('mark-video-timestamp', async () => {
 onMessage('quick-video-mark', async () => {
   console.log('[ContentScript] Received quick-video-mark command (silent)')
   return handleVideoMarkCommand(true)
+})
+
+onMessage('analysis-mode', async () => {
+  console.log('[ContentScript] Received analysis-mode command')
+  await settingsReady
+  if (isPageBlacklisted(window.location.href, settings.value.blacklist)) {
+    console.log('[ContentScript] Page is blacklisted, skipping analysis mode.')
+    return { success: false, message: '当前页面在黑名单中' }
+  }
+
+  // toggle 语义：已打开则关闭，否则呼出（打标成功后刷新标记轨道）
+  const isOpen = document.getElementById('videomark-analysis-selector-container')
+  if (isOpen) {
+    hideAnalysisSelector()
+    return { success: true, message: 'closed' }
+  }
+  showAnalysisSelector({ onMarked: () => refreshMarkTrack().catch(() => {}) })
+  return { success: true, message: 'opened' }
 })
 
 onMessage('goto-video-mark', ({ data }) => {

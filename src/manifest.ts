@@ -65,6 +65,12 @@ export async function getManifest() {
         },
         description: '快速保存当前时间标记（不弹备注框）',
       },
+      'analysis-mode': {
+        suggested_key: {
+          default: 'Alt+Shift+A',
+        },
+        description: '呼出/关闭拆解维度选择器（Analysis Mode）',
+      },
     },
     content_security_policy: {
       extension_pages: isDev
