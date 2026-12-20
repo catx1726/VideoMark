@@ -24,7 +24,8 @@ export interface TagTree {
 export function buildTagTree(
   marksByUrl: Record<string, Mark[]>,
   tagsMetadata: Record<string, Tag>,
-): TagTree {  const tree: TagTree = {
+): TagTree {
+  const tree: TagTree = {
     inbox: { tagName: '收集箱 (Inbox)', totalMarks: 0, pages: {} },
   }
 

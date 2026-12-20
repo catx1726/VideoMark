@@ -6,6 +6,7 @@ import { sendMessage } from 'webext-bridge/options'
 import { unzipSync, zipSync } from 'fflate'
 import { getLogs } from '../logic/errorCollector'
 import { getActiveSectionId } from './scrollSpy'
+import AnalysisTemplatePanel from './components/AnalysisTemplatePanel.vue'
 import { settings, settingsReady } from '~/logic/settings'
 import { Z_LAYERS } from '~/logic/layers'
 import { isDark } from '~/logic/theme'
@@ -26,7 +27,6 @@ import {
 } from '~/logic/backup'
 import type { BackupFile } from '~/logic/backup'
 import { t } from '~/logic/i18n'
-import AnalysisTemplatePanel from './components/AnalysisTemplatePanel.vue'
 import { VIDEO_MARK_COMMAND } from '~/logic/config'
 
 // Local state for editing to enable explicit saving

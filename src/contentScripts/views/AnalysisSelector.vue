@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { saveAnalysisMark, showFeedbackToast } from '../videoMarker'
 import { analysisTemplateConfig } from '~/logic/storage'
 import { normalizeTemplate, validateTemplate } from '~/logic/analysisTemplate'
 import { BUILT_IN_CINEMA_TEMPLATE, BUILT_IN_LITE_TEMPLATE } from '~/logic/analysisTemplates'
 import { buildTagHierarchy } from '~/logic/tagTree'
 import type { TagHierarchyNode } from '~/logic/tagTree'
-import { saveAnalysisMark, showFeedbackToast } from '../videoMarker'
 
 /**
  * 拆解维度选择器（Analysis Mode 第四交互视图，Spec: 2026-12-20-analysis-mode-design）
@@ -31,8 +31,9 @@ const lastFeedback = ref('')
 const domains = computed<TagHierarchyNode[]>(() => {
   const config = analysisTemplateConfig.value
   let template = BUILT_IN_LITE_TEMPLATE
-  if (config.activeId === 'cinema')
+  if (config.activeId === 'cinema') {
     template = BUILT_IN_CINEMA_TEMPLATE
+  }
   else if (config.activeId === 'custom' && config.custom) {
     const validated = validateTemplate(config.custom)
     if (validated.ok)

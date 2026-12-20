@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTagTree, buildTagHierarchy, formatHierarchicalTagName, sortTagTreeHierarchically } from '../logic/tagTree'
+import { buildTagHierarchy, buildTagTree, formatHierarchicalTagName, sortTagTreeHierarchically } from '../logic/tagTree'
 import type { TagTree } from '../logic/tagTree'
 import type { Mark, Tag } from '../logic/storage'
 
@@ -122,7 +122,7 @@ describe('buildTagHierarchy（parentId 层级展开）', () => {
   it('parentId 指向缺失 tag 的孤儿应提升为根节点（防御）', () => {
     const orphaned: Record<string, Tag> = {
       ...hierarchyTags,
-      'orphan': { id: 'orphan', name: '孤儿', color: '#000', parentId: 'ghost-parent', createdAt: 7 },
+      orphan: { id: 'orphan', name: '孤儿', color: '#000', parentId: 'ghost-parent', createdAt: 7 },
     }
     const roots = buildTagHierarchy(orphaned)
     expect(roots.map(n => n.tag.id)).toContain('orphan')
@@ -135,8 +135,8 @@ describe('buildTagHierarchy（parentId 层级展开）', () => {
 
   it('循环引用应终止不悬挂（防御）', () => {
     const cyclic: Record<string, Tag> = {
-      'x': { id: 'x', name: 'X', color: '#000', parentId: 'y', createdAt: 1 },
-      'y': { id: 'y', name: 'Y', color: '#000', parentId: 'x', createdAt: 2 },
+      x: { id: 'x', name: 'X', color: '#000', parentId: 'y', createdAt: 1 },
+      y: { id: 'y', name: 'Y', color: '#000', parentId: 'x', createdAt: 2 },
     }
     const roots = buildTagHierarchy(cyclic)
     expect(roots.length).toBeGreaterThanOrEqual(0)

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
+import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { marksByUrl, tagsMetadata } from '~/logic/storage'
-import { settings } from '~/logic/settings'
 import { isManualShot } from '~/logic/shotCard'
 import type { ShotCard } from '~/logic/shotCard'
-import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { Z_LAYERS } from '~/logic/layers'
 import type { Mark } from '~/logic/storage'
 
@@ -59,11 +58,12 @@ const itemChips = computed(() => props.card.items
 const screenshotMark = computed(() => props.card.marks.find(m => m.screenshotId || m.screenshot))
 const { url: screenshotUrl, el: screenshotEl } = useScreenshotUrl(screenshotMark.value ?? {})
 
-const markItemNames = (mark: Mark) =>
-  (mark.tags ?? [])
+function markItemNames(mark: Mark) {
+  return (mark.tags ?? [])
     .map(id => tagsMetadata.value[id])
     .filter(tag => tag?.parentId)
     .map(tag => tag.name)
+}
 
 /** 卡头跳转用合成标记：复用既有 goto-mark 事件链（jump history/depth 状态保持一致） */
 function syntheticGotoMark(timestamp: number): Mark {
@@ -111,7 +111,8 @@ async function splitMark(mark: Mark) {
 </script>
 
 <template>
-  <div class="group relative flex gap-3 rounded-md border p-3 transition-colors"
+  <div
+    class="group relative flex gap-3 rounded-md border p-3 transition-colors"
     :class="manual
       ? 'border-amber-300 bg-amber-50/60 dark:border-amber-700 dark:bg-amber-900/20'
       : 'border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800/60'"
@@ -203,7 +204,9 @@ async function splitMark(mark: Mark) {
             class="font-mono text-neutral-500 dark:text-neutral-400 hover:text-amber-600 dark:hover:text-amber-400"
             :title="`跳转到 ${mark.text}`"
             @click="emit('goto', syntheticGotoMark(mark.timestamp ?? card.startTime))"
-          >{{ mark.text }}</button>
+          >
+            {{ mark.text }}
+          </button>
           <span class="truncate text-neutral-400 dark:text-neutral-500">{{ markItemNames(mark).join(' · ') }}</span>
           <button
             class="ml-auto text-neutral-300 hover:text-red-500 dark:text-neutral-600 dark:hover:text-red-400 flex-shrink-0"

@@ -4,7 +4,7 @@ import { gotoVideoTimestamp, jumpVideoBack, saveVideoMark } from './videoMarker'
 import { videoJumpHistory } from './videoJumpHistory'
 import { initMarkTrack, refreshMarkTrack, startVideoDiscovery } from './markTrack'
 import { startPlaybackReporter } from './playbackReporter'
-import { showScreenshotPreview, showAnalysisSelector, hideAnalysisSelector } from './uiManager'
+import { hideAnalysisSelector, showAnalysisSelector, showScreenshotPreview } from './uiManager'
 import { isPageBlacklisted, settings, settingsReady } from '~/logic/settings'
 import '../styles'
 
