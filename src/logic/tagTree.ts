@@ -146,22 +146,6 @@ export function buildTagHierarchy(tagsMetadata: Record<string, Tag>): TagHierarc
 }
 
 /**
- * 层级面包屑命名：细目桶显示「域 / 类别 / 细目」，无层级 tag 原名（侧边栏文件夹标题用）
- */
-export function formatHierarchicalTagName(tagId: string, tagsMetadata: Record<string, Tag>): string {
-  const names: string[] = []
-  let current = tagsMetadata[tagId]
-  if (!current)
-    return tagId
-  names.push(current.name)
-  while (current.parentId && tagsMetadata[current.parentId]) {
-    current = tagsMetadata[current.parentId]
-    names.unshift(current.name)
-  }
-  return names.join(' / ')
-}
-
-/**
  * 聚合树排序：inbox 首位 → 层级域深度优先（父前子后）→ 存量普通标签殿后
  * 返回新对象（key 插入序即渲染序），不改动入参
  */

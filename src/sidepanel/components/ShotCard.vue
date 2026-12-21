@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
+import browser from 'webextension-polyfill'
 import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { marksByUrl, tagsMetadata } from '~/logic/storage'
 import { isManualShot } from '~/logic/shotCard'
@@ -57,6 +58,40 @@ const itemChips = computed(() => props.card.items
 // 截图：首个带截图的打点（组件按卡 id+成员数作 key，成员变化即重建实例重拉）
 const screenshotMark = computed(() => props.card.marks.find(m => m.screenshotId || m.screenshot))
 const { url: screenshotUrl, el: screenshotEl } = useScreenshotUrl(screenshotMark.value ?? {})
+const previewImage = ref<string | null>(null)
+
+/**
+ * 截图预览（与 MarkItem.handleScreenshotClick 同语义）：
+ * 当前窗口有该视频页标签 → 转发 show-screenshot-preview 在视频页面弹大图；
+ * 否则降级在侧边栏内 overlay。非按图片大小判断。
+ */
+async function handleScreenshotClick() {
+  try {
+    const allTabs = await browser.tabs.query({ currentWindow: true })
+    const tab = allTabs.find((t) => {
+      if (!t.url)
+        return false
+      try {
+        const cardUrl = new URL(props.card.url)
+        const tabUrl = new URL(t.url)
+        return cardUrl.origin + cardUrl.pathname === tabUrl.origin + tabUrl.pathname
+      }
+      catch {
+        return false
+      }
+    })
+
+    if (tab?.id && screenshotMark.value) {
+      await sendMessage('show-screenshot-preview', { mark: toRaw(screenshotMark.value) }, { context: 'content-script', tabId: tab.id })
+    }
+    else {
+      previewImage.value = screenshotUrl.value ?? null
+    }
+  }
+  catch {
+    previewImage.value = screenshotUrl.value ?? null
+  }
+}
 
 function markItemNames(mark: Mark) {
   return (mark.tags ?? [])
@@ -186,9 +221,16 @@ async function splitMark(mark: Mark) {
         >{{ tag.name }}</span>
       </div>
 
-      <!-- 截图（首个带截图的打点，进入视口才拉 IDB） -->
+      <!-- 截图（首个带截图的打点，进入视口才拉 IDB；点击 → 视频页大图，降级侧边栏 overlay） -->
       <div v-if="screenshotMark" ref="screenshotEl" class="overflow-hidden rounded-md">
-        <img v-if="screenshotUrl" :src="screenshotUrl" class="h-auto max-w-full object-contain rounded-md" alt="镜头截图" loading="lazy">
+        <img
+          v-if="screenshotUrl"
+          :src="screenshotUrl"
+          class="h-auto max-w-full object-contain cursor-zoom-in rounded-md"
+          alt="镜头截图"
+          loading="lazy"
+          @click.stop="handleScreenshotClick"
+        >
         <div v-else class="h-28 w-full rounded-md bg-neutral-200 dark:bg-neutral-700 animate-pulse" />
       </div>
 
@@ -217,6 +259,16 @@ async function splitMark(mark: Mark) {
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- 图片放大预览 overlay（降级路径：视频页标签未开时侧边栏内展示） -->
+    <div
+      v-if="previewImage"
+      class="fixed inset-0 bg-black/80 flex items-center justify-center p-4"
+      :style="{ zIndex: Z_LAYERS.modal }"
+      @click="previewImage = null"
+    >
+      <img :src="previewImage" class="max-w-full max-h-full object-contain rounded" alt="预览">
     </div>
   </div>
 </template>
