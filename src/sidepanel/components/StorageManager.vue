@@ -7,6 +7,10 @@ const props = defineProps<{
   storageUsage: number
   storageQuota: number
   storageUsagePercent: number
+  /** 截图容器（IndexedDB videomark-screenshots）字节数 */
+  screenshotUsage: number
+  /** 截图容器 Blob 条数 */
+  screenshotCount: number
 }>()
 
 const emit = defineEmits<{
@@ -131,9 +135,14 @@ const usageMB = computed(() => (props.storageUsage / 1024 / 1024).toFixed(1))
       <div class="overflow-hidden">
         <div class="mt-2 text-neutral-600 dark:text-neutral-400 text-sm">
           <p>
-            已用空间: {{ (storageUsage / 1024).toFixed(2) }} KB /
+            标记数据（storage.local）: {{ (storageUsage / 1024).toFixed(2) }} KB /
             <span v-if="storageQuota">{{ (storageQuota / 1024 / 1024).toFixed(2) }} MB</span>
             <span v-else>无已知限制</span>
+          </p>
+          <p class="mt-1">
+            截图容器（IndexedDB）:
+            {{ (screenshotUsage / 1024 / 1024).toFixed(2) }} MB
+            <span class="text-neutral-400 dark:text-neutral-500">· {{ screenshotCount }} 张</span>
           </p>
           <div class="bg-neutral-200 dark:bg-neutral-700 mt-1 h-2 w-full rounded-full overflow-hidden">
             <div
@@ -142,6 +151,9 @@ const usageMB = computed(() => (props.storageUsage / 1024 / 1024).toFixed(1))
               :style="{ width: `${storageUsagePercent}%` }"
             />
           </div>
+          <p class="mt-1 text-[12px] text-neutral-400 dark:text-neutral-500">
+            进度条仅反映标记数据（storage.local）；截图存于 IndexedDB，不受 10MB local 配额限制。
+          </p>
         </div>
 
         <div class="mt-3 flex gap-2">

@@ -596,7 +596,7 @@ onUnmounted(() => {
               </p>
               <div class="flex gap-4">
                 <a
-                  href="https://github.com/catx1726/web-video-mark"
+                  href="https://github.com/catx1726/VideoMark"
                   target="_blank"
                   class="text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 underline"
                 >
@@ -859,8 +859,10 @@ onUnmounted(() => {
         <!-- Analysis Template（拆解模板，Analysis Mode，Spec: 2026-12-20-analysis-mode-design） -->
         <div id="analysis-template" class="setting-card scroll-mt-8">
           <h2 class="text-[18px] font-semibold mb-[12px] flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
-              <path d="M10 3.5a1.5 1.5 0 013 0V5h2.5A1.5 1.5 0 0117 6.5v3a1.5 1.5 0 01-1.5 1.5H13v3.5a1.5 1.5 0 01-1.5 1.5h-3A1.5 1.5 0 017 14.5V11H4.5A1.5 1.5 0 013 9.5v-3A1.5 1.5 0 014.5 5H7V3.5a1.5 1.5 0 011.5-1.5h1.5z" />
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+              <polyline points="2 17 12 22 22 17" />
+              <polyline points="2 12 12 17 22 12" />
             </svg>
             拆解模板
           </h2>

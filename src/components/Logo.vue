@@ -2,7 +2,7 @@
   <a
     class="icon-btn mx-2 text-[24px]"
     rel="noreferrer"
-    href="https://github.com/catx1726/web-video-mark"
+    href="https://github.com/catx1726/VideoMark"
     target="_blank"
     title="GitHub"
   >

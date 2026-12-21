@@ -2,10 +2,13 @@ import { computed, ref } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
 import { CLEANUP_DAYS_THRESHOLD } from '~/logic/config'
 import { marksByUrl } from '~/logic/storage'
+import { listScreenshotIds, screenshotStoreEstimateUsage } from '~/logic/screenshotStore'
 
 export function useStorageMonitor() {
   const storageUsage = ref(0)
   const storageQuota = ref(0)
+  const screenshotUsage = ref(0)
+  const screenshotCount = ref(0)
 
   const storageUsagePercent = computed(() => {
     if (!storageQuota.value)
@@ -18,6 +21,15 @@ export function useStorageMonitor() {
     if (response) {
       storageUsage.value = (response as any).usage || 0
       storageQuota.value = (response as any).quota || 0
+    }
+
+    // 截图容器（IndexedDB videomark-screenshots）与 storage.local 分离计量（Issue #3 迁移后）
+    try {
+      screenshotUsage.value = await screenshotStoreEstimateUsage()
+      screenshotCount.value = (await listScreenshotIds()).length
+    }
+    catch {
+      // IDB 暂不可用（极少数受限环境）：静默保留 0
     }
   }
 
@@ -60,6 +72,8 @@ export function useStorageMonitor() {
     storageUsage,
     storageQuota,
     storageUsagePercent,
+    screenshotUsage,
+    screenshotCount,
     refreshUsage,
     cleanupOldMarks,
     cleanupUselessMarks,

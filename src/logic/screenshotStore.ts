@@ -60,6 +60,11 @@ export async function removeScreenshot(id: string): Promise<void> {
   await withStore('readwrite', store => store.delete(id) as IDBRequest<undefined>)
 }
 
+export async function listScreenshotIds(): Promise<string[]> {
+  const keys = await withStore('readonly', store => store.getAllKeys() as IDBRequest<IDBValidKey[]>)
+  return keys.map(String)
+}
+
 export async function screenshotStoreEstimateUsage(): Promise<number> {
   const keys = await withStore('readonly', store => store.getAllKeys() as IDBRequest<IDBValidKey[]>)
   const blobs = await Promise.all(keys.map(key => getScreenshotBlob(String(key))))

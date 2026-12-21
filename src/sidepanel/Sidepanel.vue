@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, toRaw, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw, watchEffect } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
 import browser from 'webextension-polyfill'
 
@@ -15,6 +15,7 @@ import { useJumpBack } from './composables/useJumpBack'
 import SidepanelHeader from './components/SidepanelHeader.vue'
 import TagFolder from './components/TagFolder.vue'
 import StorageManager from './components/StorageManager.vue'
+import { buildFolderTree } from '~/logic/tagTree'
 import { Z_LAYERS } from '~/logic/layers'
 import { marksByUrl, tagsMetadata } from '~/logic/storage'
 import { isDark } from '~/logic/theme'
@@ -28,6 +29,10 @@ watchEffect(() => {
 
 // --- Logic Composables ---
 const { searchQuery, compactMode, clearSearch, filteredTree, refreshAllMarks } = useSidepanelData()
+
+// --- 层级折叠树（滚动地狱修复，Issue #11 评审）---
+// 根层只留 inbox/域/存量标签；类别/细目嵌套进父桶 children（空子树裁剪、totalMarks 汇总）
+const folderTree = computed(() => buildFolderTree(filteredTree.value, tagsMetadata.value))
 const {
   collapsedStates,
   collapsedUrls,
@@ -77,6 +82,8 @@ const {
   storageUsage,
   storageQuota,
   storageUsagePercent,
+  screenshotUsage,
+  screenshotCount,
   refreshUsage,
   cleanupOldMarks,
   cleanupUselessMarks,
@@ -290,11 +297,12 @@ async function handleDeleteTag(tagId: string) {
       </div>
       <div v-else class="space-y-6">
         <TagFolder
-          v-for="[tagId, folder] in Object.entries(filteredTree)"
-          :key="tagId"
-          :tag-id="tagId"
-          :folder="folder"
-          :is-open="tagId === 'inbox'"
+          v-for="entry in folderTree"
+          :key="entry.tagId"
+          :tag-id="entry.tagId"
+          :folder="entry.folder"
+          :child-folders="entry.children"
+          :is-open="entry.tagId === 'inbox'"
           :collapsed-urls="collapsedUrls"
           :collapsed-states="collapsedStates"
           :expanded-texts="expandedTexts"
@@ -350,6 +358,8 @@ async function handleDeleteTag(tagId: string) {
       :storage-usage="storageUsage"
       :storage-quota="storageQuota"
       :storage-usage-percent="storageUsagePercent"
+      :screenshot-usage="screenshotUsage"
+      :screenshot-count="screenshotCount"
       @cleanup-old="cleanupOldMarks"
       @cleanup-useless="cleanupUselessMarks"
     />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTagHierarchy, buildTagTree, formatHierarchicalTagName, sortTagTreeHierarchically } from '../logic/tagTree'
+import { buildFolderTree, buildTagHierarchy, buildTagTree, formatHierarchicalTagName, sortTagTreeHierarchically } from '../logic/tagTree'
 import type { TagTree } from '../logic/tagTree'
 import type { Mark, Tag } from '../logic/storage'
 
@@ -171,5 +171,81 @@ describe('formatHierarchicalTagName / sortTagTreeHierarchically', () => {
     }
     const sorted = sortTagTreeHierarchically(tree, tags)
     expect(Object.keys(sorted)).toEqual(['inbox', 'dom-a', 'cat-a1', 'item-a1', 'flat'])
+  })
+})
+
+describe('buildFolderTree（侧边栏层级折叠树）', () => {
+  const tags: Record<string, Tag> = {
+    'dom-a': { id: 'dom-a', name: '剪辑节奏', color: '#F59E0B', createdAt: 1 },
+    'cat-a1': { id: 'cat-a1', name: '转场', color: '#F59E0B', parentId: 'dom-a', createdAt: 2 },
+    'item-a1': { id: 'item-a1', name: '匹配剪辑', color: '#F59E0B', parentId: 'cat-a1', createdAt: 3 },
+    'item-a2': { id: 'item-a2', name: '跳切', color: '#F59E0B', parentId: 'cat-a1', createdAt: 4 },
+    'flat': { id: 'flat', name: '普通标签', color: '#999', createdAt: 5 },
+  }
+
+  function folder(name: string, total: number): TagTree[string] {
+    return { tagName: name, totalMarks: total, pages: {} }
+  }
+
+  it('层级子桶应嵌套进父桶 children，根只含 inbox/域/普通标签', () => {
+    const tree: TagTree = {
+      'inbox': folder('inbox', 1),
+      'dom-a': folder('剪辑节奏', 0),
+      'cat-a1': folder('转场', 0),
+      'item-a1': folder('匹配剪辑', 2),
+      'flat': folder('普通标签', 1),
+    }
+    const roots = buildFolderTree(tree, tags)
+    expect(roots.map(r => r.tagId)).toEqual(['inbox', 'dom-a', 'flat'])
+    const dom = roots.find(r => r.tagId === 'dom-a')!
+    expect(dom.children.map(c => c.tagId)).toEqual(['cat-a1'])
+    expect(dom.children[0].children.map(c => c.tagId)).toEqual(['item-a1'])
+  })
+
+  it('域 totalMarks 应汇总子孙桶（自身 + 子树）', () => {
+    const tree: TagTree = {
+      'dom-a': folder('剪辑节奏', 1),
+      'cat-a1': folder('转场', 2),
+      'item-a1': folder('匹配剪辑', 3),
+    }
+    const roots = buildFolderTree(tree, tags)
+    const dom = roots.find(r => r.tagId === 'dom-a')!
+    expect(dom.folder.totalMarks).toBe(6)
+    expect(dom.children[0].folder.totalMarks).toBe(5)
+  })
+
+  it('空子桶（totalMarks=0）应被过滤以消除滚动地狱', () => {
+    const tree: TagTree = {
+      'dom-a': folder('剪辑节奏', 1),
+      'cat-a1': folder('转场', 0),
+      'item-a1': folder('匹配剪辑', 0),
+      'item-a2': folder('跳切', 2),
+    }
+    const roots = buildFolderTree(tree, tags)
+    const dom = roots.find(r => r.tagId === 'dom-a')!
+    // cat-a1 自身为 0 但子树有标记 → 保留；item-a1 全空 → 裁剪
+    expect(dom.children).toHaveLength(1)
+    expect(dom.children[0].tagId).toBe('cat-a1')
+    expect(dom.children[0].children.map(c => c.tagId)).toEqual(['item-a2'])
+  })
+
+  it('搜索时父桶缺失的子桶应提升为根（平铺展示命中结果）', () => {
+    const tree: TagTree = {
+      'item-a1': folder('剪辑节奏 / 转场 / 匹配剪辑', 1),
+    }
+    const roots = buildFolderTree(tree, tags)
+    expect(roots).toHaveLength(1)
+    expect(roots[0].tagId).toBe('item-a1')
+    expect(roots[0].children).toHaveLength(0)
+  })
+
+  it('域自身无标记但有子树时不应被裁剪', () => {
+    const tree: TagTree = {
+      'dom-a': folder('剪辑节奏', 0),
+      'cat-a1': folder('转场', 0),
+      'item-a1': folder('匹配剪辑', 2),
+    }
+    const roots = buildFolderTree(tree, tags)
+    expect(roots.map(r => r.tagId)).toEqual(['dom-a'])
   })
 })

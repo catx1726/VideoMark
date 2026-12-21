@@ -4,12 +4,16 @@ import { MENU_HEIGHTS, shouldMenuOpenUp } from '../composables/menuPosition'
 import { FOLD, isLargeList, pinAnchorDuringFold } from '../composables/foldAnimation'
 import PageSection from './PageSection.vue'
 import type { Mark } from '~/logic/storage'
-import type { TagTree } from '~/logic/tagTree'
+import type { TagFolderEntry, TagTree } from '~/logic/tagTree'
 import { Z_LAYERS } from '~/logic/layers'
 
 const props = defineProps<{
   tagId: string
   folder: TagTree[string]
+  /** 嵌套子桶（域 → 类别 → 细目树，滚动地狱修复）；根层不传 */
+  childFolders?: TagFolderEntry[]
+  /** 嵌套模式：去掉手风琴互斥 name、不做吸顶、不写 --folder-row-h */
+  nested?: boolean
   isOpen: boolean
   collapsedUrls: Record<string, boolean>
   collapsedStates: Record<string, Record<string, boolean>>
@@ -100,6 +104,9 @@ function cleanupGrid(grid: HTMLElement) {
 }
 
 onMounted(() => {
+  // 嵌套子桶不写全局行高变量（避免子行高覆盖根层吸顶定位基准）
+  if (props.nested)
+    return
   const summaryEl = detailsRef.value?.querySelector('summary')
   if (summaryEl) {
     const updateVar = () => {
@@ -165,17 +172,17 @@ function onSummaryClick(e: MouseEvent) {
 <template>
   <details
     ref="detailsRef"
-    name="tag-folder"
+    :name="nested ? undefined : 'tag-folder'"
     :open="isOpen"
     class="mb-6 group/folder"
   >
-    <!-- sticky 吸顶：层级 token 见 src/logic/layers.ts（stickyFolder 介于主 header 与内容之间）；
+    <!-- sticky 吸顶（仅根层）：层级 token 见 src/logic/layers.ts（stickyFolder 介于主 header 与内容之间）；
          top 由 --sidepanel-header-h 驱动（Sidepanel.vue ResizeObserver 测量）。
          菜单打开时临时提升至 menuElevated，脱离其他吸顶层的遮挡（母库 Issue #79） -->
     <summary
-      class="flex items-center gap-2 p-2 bg-white dark:bg-neutral-800 rounded-md cursor-pointer transition-colors border border-neutral-200 dark:border-neutral-700 list-none select-none sticky top-[var(--sidepanel-header-h,120px)]"
-      :class="{ 'opacity-50 grayscale': folder.totalMarks === 0 }"
-      :style="{ zIndex: activeFolderMenu === tagId ? Z_LAYERS.menuElevated : Z_LAYERS.stickyFolder }"
+      class="flex items-center gap-2 p-2 bg-white dark:bg-neutral-800 rounded-md cursor-pointer transition-colors border border-neutral-200 dark:border-neutral-700 list-none select-none"
+      :class="[folder.totalMarks === 0 ? 'opacity-50 grayscale' : '', nested ? '' : 'sticky top-[var(--sidepanel-header-h,120px)]']"
+      :style="nested ? {} : { zIndex: activeFolderMenu === tagId ? Z_LAYERS.menuElevated : Z_LAYERS.stickyFolder }"
       @click="onSummaryClick"
     >
       <svg
@@ -275,7 +282,7 @@ function onSummaryClick(e: MouseEvent) {
         class="folder-content space-y-4 py-2 ml-3 pl-3 border-l-2 border-neutral-200 dark:border-neutral-600"
       >
         <div
-          v-if="Object.keys(folder.pages).length === 0"
+          v-if="Object.keys(folder.pages).length === 0 && !childFolders?.length"
           class="text-center py-8 text-neutral-400 dark:text-neutral-500 text-sm"
         >
           暂无标记
@@ -312,6 +319,50 @@ function onSummaryClick(e: MouseEvent) {
           @toggle-note-expansion="id => emit('toggle-note-expansion', id)"
           @toggle-mark-menu="id => emit('toggle-mark-menu', id)"
           @open-tag-picker="(u, id) => emit('open-tag-picker', u, id)"
+        />
+
+        <!-- 嵌套子桶（域 → 类别 → 细目树）：递归渲染，去掉手风琴互斥与非吸顶 -->
+        <TagFolder
+          v-for="child in childFolders"
+          :key="child.tagId"
+          :tag-id="child.tagId"
+          :folder="child.folder"
+          :child-folders="child.children"
+          :nested="true"
+          :is-open="false"
+          :collapsed-urls="collapsedUrls"
+          :collapsed-states="collapsedStates"
+          :expanded-texts="expandedTexts"
+          :expanded-notes="expandedNotes"
+          :editing-mark-id="editingMarkId"
+          :active-mark-menu="activeMarkMenu"
+          :active-url-menu="activeUrlMenu"
+          :active-folder-menu="activeFolderMenu"
+          :active-group-menu="activeGroupMenu"
+          @toggle-folder-menu="id => emit('toggle-folder-menu', id)"
+          @export-tag-folder="f => emit('export-tag-folder', f)"
+          @open-rename-dialog="id => emit('open-rename-dialog', id)"
+          @remove-tag-from-all="id => emit('remove-tag-from-all', id)"
+          @toggle-url-collapse="u => emit('toggle-url-collapse', u)"
+          @toggle-url-menu="u => emit('toggle-url-menu', u)"
+          @export-markdown="data => emit('export-markdown', data)"
+          @remove-all-marks="u => emit('remove-all-marks', u)"
+          @toggle-group="(u, title, total) => emit('toggle-group', u, title, total)"
+          @toggle-group-menu="(u, title) => emit('toggle-group-menu', u, title)"
+          @export-group="(u, group) => emit('export-group', u, group)"
+          @open-group-tag-picker="(u, title) => emit('open-group-tag-picker', u, title)"
+          @remove-group-marks="(u, group) => emit('remove-group-marks', u, group)"
+          @goto-mark="mark => emit('goto-mark', mark)"
+          @edit-mark="mark => emit('edit-mark', mark)"
+          @save-note="(mark, note) => emit('save-note', mark, note)"
+          @cancel-edit="() => emit('cancel-edit')"
+          @remove-mark="mark => emit('remove-mark', mark)"
+          @copy-mark="mark => emit('copy-mark', mark)"
+          @toggle-text-expansion="id => emit('toggle-text-expansion', id)"
+          @toggle-note-expansion="id => emit('toggle-note-expansion', id)"
+          @toggle-mark-menu="id => emit('toggle-mark-menu', id)"
+          @open-tag-picker="(u, id) => emit('open-tag-picker', u, id)"
+          @open-mark-tag-picker="(u, id) => emit('open-mark-tag-picker', u, id)"
         />
       </div>
     </div>

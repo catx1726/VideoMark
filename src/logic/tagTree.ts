@@ -195,3 +195,50 @@ export function sortTagTreeHierarchically(
 
   return ordered
 }
+
+export interface TagFolderEntry {
+  tagId: string
+  folder: TagTree[string]
+  children: TagFolderEntry[]
+}
+
+/**
+ * 侧边栏层级折叠树（滚动地狱修复）：
+ * - 层级子桶（类别/细目）嵌套进父桶 children，根层只留 inbox/域/存量标签
+ * - 父桶 totalMarks 汇总子树（自身 + 全部子孙）
+ * - 全空（自身与子树均无标记）的子桶裁剪；父桶只要有任一子树标记就保留
+ * - 搜索过滤后父桶缺失的子桶提升为根（平铺展示命中结果）
+ */
+export function buildFolderTree(
+  tree: TagTree,
+  tagsMetadata: Record<string, Tag>,
+  options: { pruneEmpty?: boolean } = {},
+): TagFolderEntry[] {
+  const pruneEmpty = options.pruneEmpty ?? true
+  const byId = new Map<string, TagFolderEntry>()
+  const roots: TagFolderEntry[] = []
+
+  // tree 已按父前子后排序（sortTagTreeHierarchically），先序遍历保证父先注册
+  for (const [tagId, folder] of Object.entries(tree)) {
+    const entry: TagFolderEntry = { tagId, folder, children: [] }
+    byId.set(tagId, entry)
+
+    const parentId = tagsMetadata[tagId]?.parentId
+    const parent = parentId ? byId.get(parentId) : undefined
+    if (parent)
+      parent.children.push(entry)
+    else
+      roots.push(entry)
+  }
+
+  const prune = (entry: TagFolderEntry): boolean => {
+    entry.children = entry.children.filter(prune)
+    // children 先处理完毕：其 totalMarks 已含各自子树，单遍自底向上即得全和
+    const subtreeTotal = entry.children.reduce((sum, c) => sum + c.folder.totalMarks, 0)
+    const total = entry.folder.totalMarks + subtreeTotal
+    entry.folder = { ...entry.folder, totalMarks: total }
+    return total > 0
+  }
+
+  return pruneEmpty ? roots.filter(prune) : roots
+}
