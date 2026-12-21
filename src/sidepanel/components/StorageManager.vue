@@ -133,26 +133,13 @@ const usageMB = computed(() => (props.storageUsage / 1024 / 1024).toFixed(1))
       :class="isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
     >
       <div class="overflow-hidden">
-        <div class="mt-2 text-neutral-600 dark:text-neutral-400 text-sm">
+        <div class="mt-2 text-neutral-600 dark:text-neutral-400 text-sm space-y-1">
           <p>
-            标记数据（storage.local）: {{ (storageUsage / 1024).toFixed(2) }} KB /
-            <span v-if="storageQuota">{{ (storageQuota / 1024 / 1024).toFixed(2) }} MB</span>
-            <span v-else>无已知限制</span>
+            标记数据: {{ (storageUsage / 1024).toFixed(1) }} KB / {{ (storageQuota / 1024 / 1024).toFixed(1) }} MB
           </p>
-          <p class="mt-1">
-            截图容器（IndexedDB）:
-            {{ (screenshotUsage / 1024 / 1024).toFixed(2) }} MB
-            <span class="text-neutral-400 dark:text-neutral-500">· {{ screenshotCount }} 张</span>
-          </p>
-          <div class="bg-neutral-200 dark:bg-neutral-700 mt-1 h-2 w-full rounded-full overflow-hidden">
-            <div
-              class="h-full rounded-full transition-all duration-300"
-              :class="barColorClass"
-              :style="{ width: `${storageUsagePercent}%` }"
-            />
-          </div>
-          <p class="mt-1 text-[12px] text-neutral-400 dark:text-neutral-500">
-            进度条仅反映标记数据（storage.local）；截图存于 IndexedDB，不受 10MB local 配额限制。
+          <p>
+            截图: {{ (screenshotUsage / 1024 / 1024).toFixed(2) }} MB · {{ screenshotCount }} 张
+            <span class="text-neutral-400 dark:text-neutral-500">（IndexedDB，不占 local 配额）</span>
           </p>
         </div>
 

@@ -229,6 +229,28 @@ describe('buildFolderTree（侧边栏层级折叠树）', () => {
     expect(dom.children[0].children.map(c => c.tagId)).toEqual(['item-a2'])
   })
 
+  it('inbox 与存量普通标签即使为空也恒保留（维持既有行为）', () => {
+    const tree: TagTree = {
+      'inbox': folder('收集箱 (Inbox)', 0),
+      'flat': folder('普通标签', 0),
+      'dom-a': folder('剪辑节奏', 0),
+      'cat-a1': folder('转场', 0),
+      'item-a1': folder('匹配剪辑', 0),
+    }
+    const roots = buildFolderTree(tree, tags)
+    // 层级域全空被裁剪；inbox/flat 保留
+    expect(roots.map(r => r.tagId)).toEqual(['inbox', 'flat'])
+  })
+
+  it('inbox 有标记时正常保留且计数正确', () => {
+    const tree: TagTree = {
+      inbox: folder('收集箱 (Inbox)', 5),
+    }
+    const roots = buildFolderTree(tree, tags)
+    expect(roots).toHaveLength(1)
+    expect(roots[0].folder.totalMarks).toBe(5)
+  })
+
   it('搜索时父桶缺失的子桶应提升为根（平铺展示命中结果）', () => {
     const tree: TagTree = {
       'item-a1': folder('剪辑节奏 / 转场 / 匹配剪辑', 1),

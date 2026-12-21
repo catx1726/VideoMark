@@ -206,7 +206,8 @@ export interface TagFolderEntry {
  * 侧边栏层级折叠树（滚动地狱修复）：
  * - 层级子桶（类别/细目）嵌套进父桶 children，根层只留 inbox/域/存量标签
  * - 父桶 totalMarks 汇总子树（自身 + 全部子孙）
- * - 全空（自身与子树均无标记）的子桶裁剪；父桶只要有任一子树标记就保留
+ * - 裁剪范围仅限层级桶（模板域/类别/细目）：全空子树裁剪，消除模板激活后的空桶平铺
+ * - inbox 与存量普通标签恒保留（空时由 UI 灰显，维持既有行为）
  * - 搜索过滤后父桶缺失的子桶提升为根（平铺展示命中结果）
  */
 export function buildFolderTree(
@@ -217,6 +218,15 @@ export function buildFolderTree(
   const pruneEmpty = options.pruneEmpty ?? true
   const byId = new Map<string, TagFolderEntry>()
   const roots: TagFolderEntry[] = []
+
+  // 模板桶集合：parentId 链上的任何节点（域根 / 类别 / 细目）都算
+  const templateBucketIds = new Set<string>()
+  for (const tag of Object.values(tagsMetadata)) {
+    if (tag.parentId) {
+      templateBucketIds.add(tag.parentId)
+      templateBucketIds.add(tag.id)
+    }
+  }
 
   // tree 已按父前子后排序（sortTagTreeHierarchically），先序遍历保证父先注册
   for (const [tagId, folder] of Object.entries(tree)) {
@@ -237,8 +247,10 @@ export function buildFolderTree(
     const subtreeTotal = entry.children.reduce((sum, c) => sum + c.folder.totalMarks, 0)
     const total = entry.folder.totalMarks + subtreeTotal
     entry.folder = { ...entry.folder, totalMarks: total }
-    return total > 0
+    if (!pruneEmpty)
+      return true
+    return !templateBucketIds.has(entry.tagId) || total > 0
   }
 
-  return pruneEmpty ? roots.filter(prune) : roots
+  return roots.filter(prune)
 }
