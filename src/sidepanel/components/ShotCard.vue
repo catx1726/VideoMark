@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, toRaw } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
-import browser from 'webextension-polyfill'
 import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { marksByUrl, tagsMetadata } from '~/logic/storage'
 import { isManualShot } from '~/logic/shotCard'
@@ -61,32 +60,15 @@ const { url: screenshotUrl, el: screenshotEl } = useScreenshotUrl(screenshotMark
 const previewImage = ref<string | null>(null)
 
 /**
- * 截图预览（与 MarkItem.handleScreenshotClick 同语义）：
- * 当前窗口有该视频页标签 → 转发 show-screenshot-preview 在视频页面弹大图；
- * 否则降级在侧边栏内 overlay。非按图片大小判断。
+ * 截图预览（与 MarkItem 同语义）：
+ * 经 background 解析 IDB Blob → dataURL 后转发视频页弹大图（IDB 迁移后 content script 侧无 base64）；
+ * background 找不到目标标签页（返回 success:false）或异常时，降级侧边栏内 overlay。非按图片大小判断。
  */
 async function handleScreenshotClick() {
   try {
-    const allTabs = await browser.tabs.query({ currentWindow: true })
-    const tab = allTabs.find((t) => {
-      if (!t.url)
-        return false
-      try {
-        const cardUrl = new URL(props.card.url)
-        const tabUrl = new URL(t.url)
-        return cardUrl.origin + cardUrl.pathname === tabUrl.origin + tabUrl.pathname
-      }
-      catch {
-        return false
-      }
-    })
-
-    if (tab?.id && screenshotMark.value) {
-      await sendMessage('show-screenshot-preview', { mark: toRaw(screenshotMark.value) }, { context: 'content-script', tabId: tab.id })
-    }
-    else {
+    const result = await sendMessage('show-screenshot-preview', { mark: toRaw(screenshotMark.value) }, 'background')
+    if (!(result as any)?.success)
       previewImage.value = screenshotUrl.value ?? null
-    }
   }
   catch {
     previewImage.value = screenshotUrl.value ?? null

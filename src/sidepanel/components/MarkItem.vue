@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, toRaw, watch } from 'vue'
 import { sendMessage } from 'webext-bridge/options'
-import browser from 'webextension-polyfill'
 import { MENU_HEIGHTS, shouldMenuOpenUp } from '../composables/menuPosition'
 import { useScreenshotUrl } from '../composables/useScreenshotUrl'
 import { Z_LAYERS } from '~/logic/layers'
@@ -69,26 +68,10 @@ function formatDuration(seconds: number): string {
 
 async function handleScreenshotClick() {
   try {
-    const allTabs = await browser.tabs.query({ currentWindow: true })
-    const tab = allTabs.find((t) => {
-      if (!t.url)
-        return false
-      try {
-        const markUrl = new URL(props.mark.url)
-        const tabUrl = new URL(t.url)
-        return markUrl.origin + markUrl.pathname === tabUrl.origin + tabUrl.pathname
-      }
-      catch {
-        return false
-      }
-    })
-
-    if (tab?.id) {
-      await sendMessage('show-screenshot-preview', { mark: toRaw(props.mark) }, { context: 'content-script', tabId: tab.id })
-    }
-    else {
+    // 经 background 解析 IDB Blob → dataURL 后转发视频页弹大图（IDB 迁移后 content script 侧无 base64）
+    const result = await sendMessage('show-screenshot-preview', { mark: toRaw(props.mark) }, 'background')
+    if (!(result as any)?.success)
       previewImage.value = screenshotUrl.value ?? null
-    }
   }
   catch {
     previewImage.value = screenshotUrl.value ?? null
